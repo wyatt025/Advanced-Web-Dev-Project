@@ -1,0 +1,71 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createServer } from 'vite'
+
+test('extracted admin components render their existing forms and views', async (t) => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const server = await createServer({ root, server: { middlewareMode: true }, appType: 'custom' })
+  t.after(() => server.close())
+  const load = async (name) => (await server.ssrLoadModule(`/src/admin/components/${name}.jsx`)).default
+  const render = (component, props) => renderToStaticMarkup(React.createElement(component, props))
+  const noop = () => {}
+
+  const ScreeningForm = await load('ScreeningForm')
+  const screeningForm = render(ScreeningForm, {
+    screening: null, movies: [], auditoriums: [], requestConfirmation: noop,
+    onCancel: noop, onSaved: noop, onDelete: noop,
+  })
+  assert.ok(screeningForm.includes('Add screenings'))
+  assert.ok(screeningForm.includes('No screenings queued.'))
+
+  const ScreeningDetails = await load('ScreeningDetails')
+  const screeningDetails = render(ScreeningDetails, {
+    screening: {
+      title: 'Test movie', date: '2026-12-01T10:00:00Z', auditorium: 'Theater 1',
+      cinema: 'Oulu', seatCapacity: 2, accessibleSeatCount: 0, takenSeats: [1],
+    },
+    onBack: noop, onEdit: noop, onMovie: noop, onReservations: noop,
+  })
+  assert.ok(screeningDetails.includes('Screening: Test movie'))
+  assert.ok(screeningDetails.includes('Row 1, seat 1, reserved'))
+
+  const ReservationForm = await load('ReservationForm')
+  const reservationForm = render(ReservationForm, { requestConfirmation: noop, onCancel: noop, onSaved: noop })
+  assert.ok(reservationForm.includes('Add reservation'))
+  assert.ok(reservationForm.includes('Browse screenings'))
+
+  const SeatPicker = await load('SeatPicker')
+  const seats = render(SeatPicker, {
+    screening: { seatCapacity: 2, accessibleSeatCount: 0, takenSeats: [1] }, selected: [2], onChange: noop,
+  })
+  assert.ok(seats.includes('Row 1, seat 1, reserved'))
+  assert.ok(seats.includes('aria-pressed="true"'))
+
+  const LocationForm = await load('LocationForm')
+  const locationForm = render(LocationForm, {
+    kind: 'theaters', item: null, cinemas: [{ id: 1, name: 'Oulu', isOpen: true }],
+    cinemaFilter: 1, isOpen: (item) => Boolean(item.isOpen),
+    requestConfirmation: noop, onCancel: noop, onSaved: noop,
+  })
+  assert.ok(locationForm.includes('Add theater'))
+  assert.ok(locationForm.includes('Oulu'))
+  assert.ok(locationForm.includes('Accessible seats'))
+
+  const UserForm = await load('UserForm')
+  const userForm = render(UserForm, {
+    user: null, roleLabels: { user: 'User', employee: 'Employee', admin: 'Admin' },
+    requestConfirmation: noop, onCancel: noop, onSaved: noop, onDelete: noop,
+  })
+  assert.ok(userForm.includes('Add user'))
+  assert.ok(userForm.includes('Select a role'))
+
+  const ConfirmationDialog = await load('ConfirmationDialog')
+  const confirmation = render(ConfirmationDialog, {
+    confirmation: { kind: 'delete', title: 'Delete this item?' }, onDismiss: noop,
+  })
+  assert.ok(confirmation.includes('Delete this item?'))
+  assert.ok(confirmation.includes('>Yes</button>'))
+})

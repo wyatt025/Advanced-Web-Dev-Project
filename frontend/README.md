@@ -5,6 +5,8 @@ This template provides a minimal setup to get React working in Vite with HMR and
 ## Source organization
 
 - `src/admin/` contains the admin components and their admin-specific styles.
+  `src/admin/components/` contains forms, details, and dialogs used by those
+  screens.
 - `src/api/` contains API clients, including the payment and booking client.
 - `src/utils/` contains shared display, screening, and username helpers used
   by both public pages and admin components.
