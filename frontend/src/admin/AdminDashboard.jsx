@@ -6,6 +6,7 @@ import AdminScreenings from './AdminScreenings.jsx'
 import AdminReservations from './AdminReservations.jsx'
 import AdminUsers from './AdminUsers.jsx'
 import AdminLocations from './AdminLocations.jsx'
+import ConfirmationDialog from './components/ConfirmationDialog.jsx'
 import './AdminDashboard.css'
 import '../pages/MoviePage.css'
 
@@ -18,62 +19,6 @@ const metrics = [
   ['users', 'Total users'],
   ['employees', 'Total employees'],
 ]
-
-function ConfirmationDialog({ confirmation, onDismiss }) {
-  const dialog = useRef(null)
-  const [text, setText] = useState('')
-  const [deleteConfirmed, setDeleteConfirmed] = useState(false)
-  const isDelete = confirmation.kind === 'delete'
-  const isFinalStep = Boolean(confirmation.confirmText) && deleteConfirmed
-  const needsTypedConfirmation = isDelete || Boolean(confirmation.confirmText)
-  const confirmText = confirmation.confirmText || 'DELETE'
-  const showFinalStep = isDelete ? deleteConfirmed : isFinalStep
-
-  useEffect(() => {
-    dialog.current.showModal()
-  }, [])
-
-  return (
-    <dialog
-      ref={dialog}
-      className="admin-confirmation"
-      aria-labelledby="admin-confirmation-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        onDismiss()
-      }}
-    >
-      <h2 id="admin-confirmation-title">{confirmation.title}</h2>
-      {(confirmation.message || (isDelete && !showFinalStep)) && !showFinalStep && (
-        <p>{confirmation.message || 'Deleting this movie also permanently deletes its screenings and reservations.'}</p>
-      )}
-      {showFinalStep && (
-          <label className="admin-field">
-            Type {confirmText} to confirm.
-            <input value={text} onChange={(event) => setText(event.target.value)} autoComplete="off" />
-          </label>
-      )}
-      <div className="admin-confirmation__actions">
-        <button
-          type="button"
-          className={`admin-action admin-action--green${showFinalStep ? '' : ' admin-confirmation__yes'}`}
-          disabled={showFinalStep && text !== confirmText}
-          onClick={() => {
-            if (needsTypedConfirmation && !showFinalStep) {
-              setDeleteConfirmed(true)
-              return
-            }
-            onDismiss()
-            confirmation.onConfirm()
-          }}
-        >{showFinalStep ? 'Confirm' : 'Yes'}</button>
-        <button type="button" className="admin-action admin-action--red" onClick={onDismiss}>
-          {showFinalStep ? 'Cancel' : 'No'}
-        </button>
-      </div>
-    </dialog>
-  )
-}
 
 function AdminDashboard() {
   const { pathname, state: navigationState } = useLocation()
