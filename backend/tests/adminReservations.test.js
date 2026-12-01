@@ -6,6 +6,10 @@ let calls;
 let bookingStatus;
 let taken;
 let listRows;
+let paymentRows;
+let paymentSeats;
+let paymentPrice;
+let failPaymentUpdate;
 const connection = {
     async beginTransaction() { calls.push('begin'); },
     async commit() { calls.push('commit'); },
@@ -13,6 +17,11 @@ const connection = {
     release() { calls.push('release'); },
     async execute(sql, params) {
         calls.push({ sql, params });
+        if (sql.startsWith('SELECT status, screening_id')) return [paymentRows];
+        if (sql.startsWith('SELECT isPaid, screening_id')) return [paymentRows];
+        if (sql.startsWith('SELECT id, isPaid FROM reservations')) return [paymentSeats];
+        if (sql.startsWith('SELECT m.price')) return [[{ price: paymentPrice }]];
+        if (failPaymentUpdate && sql.startsWith('UPDATE reservations SET isPaid')) throw new Error('update failed');
         if (sql.includes('s.auditorium_id AS auditoriumId')) return [[{ id: 5, auditoriumId: 7, seatCapacity: 20, accessibleSeatCount: 2 }]];
         if (sql.startsWith('SELECT seatNumber FROM reservations')) return [taken ? [{ seatNumber: 1 }] : []];
         if (sql.startsWith('SELECT status FROM ticket_bookings')) return [[{ status: bookingStatus }]];
@@ -25,7 +34,12 @@ require.cache[dbPath] = {
     exports: { admin: { getConnection: async () => connection, execute: async (sql, params) => { calls.push({ sql, params }); return [listRows]; } } },
 };
 const model = require('../models/admin/adminReservationsModel');
-beforeEach(() => { calls = []; bookingStatus = 'unpaid'; taken = false; listRows = []; });
+beforeEach(() => {
+    calls = []; bookingStatus = 'unpaid'; taken = false; listRows = [];
+    paymentRows = [{ status: 'unpaid', screeningId: 5 }];
+    paymentSeats = [{ id: 1, isPaid: 0 }, { id: 2, isPaid: 0 }];
+    paymentPrice = '12.50'; failPaymentUpdate = false;
+});
 const input = { name: 'Customer', email: 'customer@example.com', phone: null, userId: 2, screeningId: 5, seats: [1, 2] };
 
 test('creates an unpaid booking and its seats under a screening lock', async () => {
@@ -59,6 +73,62 @@ test('blocks pending payment and changed statuses before deletion', async () => 
     calls = [];
     assert.equal(await model.delete('booking', 'id', 'paid'), true);
     assert.ok(calls.some((call) => call.sql?.startsWith('DELETE FROM ticket_bookings')));
+});
+
+test('marks an unpaid booking and its seats paid atomically at the current price', async () => {
+    assert.deepEqual(await model.markPaid('booking', 'booking-id', 2500), { totalAmountCents: 2500 });
+    const bookingUpdate = calls.find((call) => call.sql?.startsWith('UPDATE ticket_bookings SET status'));
+    assert.deepEqual(bookingUpdate.params, [2500, 'booking-id']);
+    assert.ok(bookingUpdate.sql.includes('paid_at = UTC_TIMESTAMP()'));
+    assert.ok(bookingUpdate.sql.includes('in_person_paid_at = UTC_TIMESTAMP()'));
+    assert.ok(calls.some((call) => call.sql?.includes('WHERE booking_id = ? ORDER BY id FOR UPDATE')));
+    assert.ok(calls.some((call) => call.sql?.startsWith('UPDATE reservations SET isPaid')));
+    assert.ok(calls.includes('commit'));
+    assert.ok(calls.includes('release'));
+});
+
+test('marks a standalone unpaid seat paid and records its amount and time', async () => {
+    paymentRows = [{ isPaid: 0, screeningId: 5 }];
+    assert.deepEqual(await model.markPaid('seat', '9', 1250), { totalAmountCents: 1250 });
+    const update = calls.find((call) => call.sql?.startsWith('UPDATE reservations SET isPaid'));
+    assert.deepEqual(update.params, [1250, '9']);
+    assert.ok(update.sql.includes('in_person_paid_at = UTC_TIMESTAMP()'));
+    assert.ok(calls.includes('commit'));
+});
+
+test('rejects stale totals, non-unpaid bookings and inconsistent seats without updates', async () => {
+    for (const status of ['pending_payment', 'paid', 'cancelled', 'expired']) {
+        calls = []; paymentRows = [{ status, screeningId: 5 }];
+        await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { code: 'RESERVATION_CONFLICT' });
+        assert.ok(calls.includes('rollback'));
+        assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE ')), false);
+    }
+    paymentRows = [{ status: 'unpaid', screeningId: 5 }];
+    for (const seats of [[], [{ id: 1, isPaid: 1 }]]) {
+        calls = []; paymentSeats = seats;
+        await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { code: 'RESERVATION_CONFLICT' });
+        assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE ')), false);
+    }
+    calls = []; paymentSeats = [{ id: 1, isPaid: 0 }];
+    await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { code: 'RESERVATION_CONFLICT' });
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE ')), false);
+    calls = []; paymentRows = [{ isPaid: 1, screeningId: 5 }];
+    await assert.rejects(model.markPaid('seat', '9', 1250), { code: 'RESERVATION_CONFLICT' });
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE ')), false);
+});
+
+test('handles missing reservations, invalid prices and update failures', async () => {
+    paymentRows = [];
+    assert.equal(await model.markPaid('booking', 'missing', 2500), null);
+    assert.ok(calls.includes('commit'));
+    calls = []; paymentRows = [{ status: 'unpaid', screeningId: 5 }]; paymentPrice = null;
+    await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { code: 'INVALID_PRICE' });
+    assert.ok(calls.includes('rollback'));
+    calls = []; paymentPrice = '12.50'; failPaymentUpdate = true;
+    await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { message: 'update failed' });
+    assert.ok(calls.includes('rollback'));
+    assert.ok(calls.includes('release'));
+    assert.equal(calls.includes('commit'), false);
 });
 
 test('groups seats by booking while preserving standalone reservations', async () => {
