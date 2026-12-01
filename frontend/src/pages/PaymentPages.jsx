@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getBooking } from '../api/paymentApi.js';
+import QRCode from 'react-qr-code';
 import { formatScreeningDate } from '../utils/screeningDates.js';
 import './PaymentPages.css';
 
@@ -76,6 +77,14 @@ export function Success() {
             <div>
               <dt>Booking reference</dt>
               <dd><code>{booking.id}</code></dd>
+            </div>
+            <div style={{ height: "auto", margin: "0 auto", maxWidth: 64, width: "100%" }}>
+              <QRCode
+                size={256}
+                style={{ height: "auto", maxWidth: "100%", width: "100%" }}
+                value={value}
+                viewBox={`0 0 256 256`}
+              />
             </div>
             <div className="payment-receipt__total">
               <dt>Total paid</dt>
