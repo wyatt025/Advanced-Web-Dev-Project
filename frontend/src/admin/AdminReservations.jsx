@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
-  getAdminReservations, deleteAdminReservation,
+  getAdminReservations, deleteAdminReservation, markAdminReservationPaid,
 } from '../api/adminApi.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import ReservationForm from './components/ReservationForm.jsx'
 import { summarizeReservationSeats } from '../utils/reservationDisplay.js'
+import { paymentTotal } from './reservationPayment.js'
 import '../pages/TicketPage.css'
 
 const statusLabels = {
@@ -51,6 +52,24 @@ export default function AdminReservations({ requestConfirmation }) {
       },
     })
   }
+  function requestPayment(booking) {
+    const total = paymentTotal(booking)
+    if (total === null) {
+      setError('The current ticket price or seat count is invalid. Reload and review the reservation.')
+      return
+    }
+    requestConfirmation({
+      kind: 'confirm', title: 'Mark this reservation as paid?',
+      message: `Confirm that €${(total / 100).toFixed(2)} has been collected at the cinema. This does not process a payment or notify the customer.`,
+      onConfirm: async () => {
+        setError('')
+        try {
+          await markAdminReservationPaid(booking, total)
+          setNotice('In-person payment recorded.'); setSelected(null); setSection('list'); refresh()
+        } catch (paymentError) { setError(paymentError.message) }
+      },
+    })
+  }
   const filtered = bookings.filter((item) => {
     const text = query.trim().toLocaleLowerCase()
     return (!screeningFilter || item.screeningId === screeningFilter.id) && (!status || item.status === status) &&
@@ -76,11 +95,11 @@ export default function AdminReservations({ requestConfirmation }) {
           <div className="admin-movies__details"><strong>{item.title}</strong><span>{formatScreeningDate(item.screeningDate)}</span></div>
           <span>Seats: {summarizeReservationSeats(item.seats)}</span>
           <span className={`admin-reservation-status admin-reservation-status--${item.status}`}>{statusLabels[item.status] || item.status}</span>
-          <div className="admin-movies__actions"><button type="button" className="admin-action admin-action--gold" onClick={() => { setSelected(item); setError(''); setSection('details') }}>Details</button><button type="button" className="admin-action admin-action--red" disabled={item.status === 'pending_payment'} title={item.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(item)}>Delete</button></div>
+          <div className="admin-movies__actions"><button type="button" className="admin-action admin-action--gold" onClick={() => { setSelected(item); setError(''); setSection('details') }}>Details</button>{item.status === 'unpaid' && <button type="button" className="admin-action admin-action--green" onClick={() => requestPayment(item)}>Mark paid</button>}<button type="button" className="admin-action admin-action--red" disabled={item.status === 'pending_payment'} title={item.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(item)}>Delete</button></div>
         </li>)}</ul>}
     </section>}
     {section === 'details' && selected && <section className="admin-panel">
-      <div className="admin-detail-toolbar"><button className="admin-action admin-action--gold" onClick={() => setSection('list')}>Back to reservations</button><button className="admin-action admin-action--red" disabled={selected.status === 'pending_payment'} title={selected.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(selected)}>Delete</button></div>
+      <div className="admin-detail-toolbar"><button className="admin-action admin-action--gold" onClick={() => setSection('list')}>Back to reservations</button><div className="admin-detail-toolbar__actions">{selected.status === 'unpaid' && <button type="button" className="admin-action admin-action--green" onClick={() => requestPayment(selected)}>Mark paid</button>}<button className="admin-action admin-action--red" disabled={selected.status === 'pending_payment'} title={selected.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(selected)}>Delete</button></div></div>
       <h1>Reservation details</h1>
       <p><strong>Customer:</strong> {selected.customerName || 'Name unavailable'}</p>
       <p><strong>Email:</strong> {selected.email || 'Unavailable'}</p>
@@ -89,6 +108,7 @@ export default function AdminReservations({ requestConfirmation }) {
       <p><strong>Screening:</strong> {formatScreeningDate(selected.screeningDate)} — {selected.auditorium}, {selected.cinema}</p>
       <p><strong>Seats:</strong> {selected.seats.join(', ') || 'None'}</p>
       <p><strong>Status:</strong> {statusLabels[selected.status] || selected.status}</p>
+      {selected.status === 'unpaid' && <p><strong>Current total:</strong> {paymentTotal(selected) === null ? 'Unavailable' : `€${(paymentTotal(selected) / 100).toFixed(2)}`}</p>}
     </section>}
     {section === 'add' && <ReservationForm requestConfirmation={requestConfirmation} onCancel={() => requestConfirmation({ kind: 'cancel', title: 'Discard your changes?', onConfirm: () => { setError(''); setSection('list') } })} onSaved={() => { setNotice('Unpaid reservation created.'); setSection('list'); refresh() }} />}
   </>

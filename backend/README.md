@@ -25,5 +25,12 @@
   the helper does not grant access or replace authorization checks.
 - `tests/` contains backend tests. Run them with `npm test` from this folder.
 
+Admins can mark unpaid bookings and standalone seats as paid in person.
+The current movie price and seat count determine the recorded total, and the
+confirmed total is checked again when saving. Active online checkouts cannot
+be marked paid this way. Apply `db/migrations/20261201_in_person_payments.sql`
+to existing databases before using this feature; employee access is not yet
+enabled. This records a payment but does not process one or notify customers.
+
 The employee routes and model are unfinished and are not mounted by `app.js`.
 Account management for all roles uses the admin users routes.

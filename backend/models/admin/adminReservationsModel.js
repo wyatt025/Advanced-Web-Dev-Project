@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const pools = require('../../config/database');
-const { normalizeSeatIds } = require('../../helpers/payments/paymentSeats');
+const { normalizeSeatIds, priceToCents } = require('../../helpers/payments/paymentSeats');
 const { transaction } = require('../../helpers/database/transaction');
 
 function conflict(message) {
@@ -15,7 +15,7 @@ module.exports = {
             `SELECT b.id, 'booking' AS kind, b.status, b.email, s.id AS screeningId, b.created_at AS createdAt,
                 COALESCE(b.customer_name, u.username) AS customerName,
                 COALESCE(b.customer_phone, u.phone) AS customerPhone,
-                m.title, c.name AS cinema, a.name AS auditorium,
+                m.title, m.price AS ticketPrice, c.name AS cinema, a.name AS auditorium,
                 CONCAT(DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s'), 'Z') AS screeningDate,
                 r.seatNumber
              FROM ticket_bookings b
@@ -27,7 +27,7 @@ module.exports = {
              LEFT JOIN reservations r ON r.booking_id = b.id
              UNION ALL
              SELECT r.id, 'seat', IF(r.isPaid, 'paid', 'unpaid'), u.email, s.id, r.created_at,
-                u.username, u.phone, m.title, c.name, a.name,
+                u.username, u.phone, m.title, m.price, c.name, a.name,
                 CONCAT(DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s'), 'Z'), r.seatNumber
              FROM reservations r
              JOIN screenings s ON s.id = r.screening_id
@@ -109,6 +109,53 @@ module.exports = {
         }).catch((error) => {
             if (error.code === 'ER_DUP_ENTRY') throw conflict('One or more selected seats are no longer available.');
             throw error;
+        });
+    },
+    async markPaid(kind, id, expectedAmountCents) {
+        return transaction(pools.admin, 'Reservation', async (connection) => {
+            const [rows] = kind === 'booking'
+                ? await connection.execute('SELECT status, screening_id AS screeningId FROM ticket_bookings WHERE id = ? FOR UPDATE', [id])
+                : await connection.execute('SELECT isPaid, screening_id AS screeningId FROM reservations WHERE id = ? AND booking_id IS NULL FOR UPDATE', [id]);
+            if (!rows.length) return null;
+            if (kind === 'booking' ? rows[0].status !== 'unpaid' : Boolean(rows[0].isPaid)) {
+                throw conflict('This reservation is no longer unpaid. Reload and review its status.');
+            }
+
+            let seatCount = 1;
+            if (kind === 'booking') {
+                const [seats] = await connection.execute(
+                    'SELECT id, isPaid FROM reservations WHERE booking_id = ? ORDER BY id FOR UPDATE', [id]
+                );
+                if (!seats.length || seats.some((seat) => seat.isPaid)) {
+                    throw conflict('The booking has no seats or has already-paid seats. Reload and review it.');
+                }
+                seatCount = seats.length;
+            }
+            const [prices] = await connection.execute(
+                `SELECT m.price FROM screenings s JOIN movies m ON m.id = s.movie_id
+                 WHERE s.id = ? FOR SHARE`, [rows[0].screeningId]
+            );
+            if (!prices.length) throw conflict('The screening no longer exists.');
+            const totalAmountCents = priceToCents(prices[0].price) * seatCount;
+            if (!Number.isSafeInteger(totalAmountCents) || totalAmountCents > 2147483647) {
+                throw conflict('The total price is too large to record.');
+            }
+            if (totalAmountCents !== expectedAmountCents) {
+                throw conflict('The price or seat count changed. Reload and review the total before confirming.');
+            }
+            if (kind === 'booking') {
+                await connection.execute(
+                    "UPDATE ticket_bookings SET status = 'paid', total_amount_cents = ?, paid_at = UTC_TIMESTAMP(), in_person_paid_at = UTC_TIMESTAMP() WHERE id = ?",
+                    [totalAmountCents, id]
+                );
+                await connection.execute('UPDATE reservations SET isPaid = TRUE WHERE booking_id = ?', [id]);
+            } else {
+                await connection.execute(
+                    'UPDATE reservations SET isPaid = TRUE, in_person_amount_cents = ?, in_person_paid_at = UTC_TIMESTAMP() WHERE id = ? AND booking_id IS NULL',
+                    [totalAmountCents, id]
+                );
+            }
+            return { totalAmountCents };
         });
     },
     async delete(kind, id, expectedStatus) {

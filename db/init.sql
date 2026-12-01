@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS `ticket_bookings` (
   `stripe_payment_intent_id` VARCHAR(255) NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `paid_at` DATETIME NULL,
+  `in_person_paid_at` DATETIME NULL,
   INDEX `idx_booking_screening_expiry` (`screening_id`, `status`, `hold_expires_at`),
   CONSTRAINT `fk_ticket_booking_screening` FOREIGN KEY (`screening_id`)
     REFERENCES `screenings`(`id`) ON DELETE CASCADE ON UPDATE NO ACTION,
@@ -113,6 +114,8 @@ CREATE TABLE IF NOT EXISTS `reservations` (
   `screening_id` INT NOT NULL,
   `isPaid` BOOL NOT NULL DEFAULT FALSE,
   `booking_id` CHAR(36) NULL,
+  `in_person_amount_cents` INT NULL,
+  `in_person_paid_at` DATETIME NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY `uq_seat_per_screening` (`screening_id`, `seatNumber`),
   KEY `idx_reservation_booking` (`booking_id`),
@@ -187,7 +190,7 @@ GRANT INSERT, UPDATE, DELETE ON riocinemadb.screenings  TO 'role_admin';
 GRANT INSERT, UPDATE, DELETE ON riocinemadb.cinemas     TO 'role_admin';
 GRANT INSERT, UPDATE, DELETE ON riocinemadb.auditoriums TO 'role_admin';
 GRANT SELECT, INSERT, DELETE ON riocinemadb.ticket_bookings TO 'role_admin';
-GRANT UPDATE (status) ON riocinemadb.ticket_bookings TO 'role_admin';
+GRANT UPDATE (status, total_amount_cents, paid_at, in_person_paid_at) ON riocinemadb.ticket_bookings TO 'role_admin';
 GRANT SELECT (id, username, email, phone, role, created_at),
   INSERT (username, email, phone, role, password),
   UPDATE (username, email, phone), DELETE ON riocinemadb.users TO 'role_admin';

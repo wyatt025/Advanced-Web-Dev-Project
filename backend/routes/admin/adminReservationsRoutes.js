@@ -3,6 +3,13 @@ const model = require('../../models/admin/adminReservationsModel');
 const { emailAddress } = require('../../helpers/validation/emailAddress');
 const router = express.Router();
 
+function validReservationId(kind, id) {
+    // Booking IDs are UUIDs; older standalone reservations use numeric IDs.
+    return kind === 'booking'
+        ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+        : kind === 'seat' && Number.isSafeInteger(Number(id)) && Number(id) > 0;
+}
+
 function handleError(res, error) {
     if (error.code === 'RESERVATION_CONFLICT') return res.status(409).json({ error: error.message });
     if (error.code === 'INVALID_SEATS') return res.status(400).json({ error: error.message });
@@ -37,14 +44,21 @@ router.post('/', async (req, res) => {
         }));
     } catch (error) { return handleError(res, error); }
 });
+router.patch('/:kind/:id/paid', async (req, res) => {
+    const { kind, id } = req.params;
+    const amount = req.body?.expectedAmountCents;
+    if (!validReservationId(kind, id) || !Number.isSafeInteger(amount) || amount < 1 || amount > 2147483647) {
+        return res.status(400).json({ error: 'Invalid reservation or payment amount.' });
+    }
+    try {
+        const result = await model.markPaid(kind, id, amount);
+        return result ? res.json(result) : res.status(404).json({ error: 'Reservation not found.' });
+    } catch (error) { return handleError(res, error); }
+});
 router.delete('/:kind/:id', async (req, res) => {
     const { kind, id } = req.params;
-    // Booking IDs are UUIDs; older standalone reservations use numeric IDs.
-    const validId = kind === 'booking'
-        ? /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-        : kind === 'seat' && Number.isSafeInteger(Number(id)) && Number(id) > 0;
     const status = req.body?.status;
-    if (!validId || !['pending_payment', 'paid', 'expired', 'cancelled', 'unpaid'].includes(status)) {
+    if (!validReservationId(kind, id) || !['pending_payment', 'paid', 'expired', 'cancelled', 'unpaid'].includes(status)) {
         return res.status(400).json({ error: 'Invalid reservation or status.' });
     }
     try {
