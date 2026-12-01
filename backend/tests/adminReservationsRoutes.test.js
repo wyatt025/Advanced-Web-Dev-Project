@@ -8,15 +8,21 @@ process.env.JWT_SECRET = 'test-secret';
 const dbPath = require.resolve('../config/database');
 require.cache[dbPath] = {
     id: dbPath, filename: dbPath, loaded: true,
-    exports: { auth: { execute: async (_, [id]) => [[{ id, role: id === 1 ? 'admin' : 'user' }]] } },
+    exports: { auth: { execute: async (_, [id]) => [[{ id, role: id === 1 ? 'admin' : id === 2 ? 'user' : 'employee' }]] } },
 };
 let received;
+let paymentError;
 const modelPath = require.resolve('../models/admin/adminReservationsModel');
 require.cache[modelPath] = {
     id: modelPath, filename: modelPath, loaded: true,
     exports: {
         list: async () => [],
         create: async (value) => { received = value; return { id: 'booking' }; },
+        markPaid: async (kind, id, amount) => {
+            received = { kind, id, amount };
+            if (paymentError) throw paymentError;
+            return id === '99' ? null : { totalAmountCents: amount };
+        },
     },
 };
 const { adminRouter } = require('../routes/admin/adminRouter');
@@ -42,4 +48,32 @@ test('reservation routes require admin and validate booking inputs', async (t) =
     const response = await post({ name: ' Guest ', email: 'guest@example.com', screeningId: 1, seats: [1] });
     assert.equal(response.status, 201);
     assert.deepEqual(received, { name: 'Guest', email: 'guest@example.com', phone: null, userId: null, screeningId: 1, seats: [1] });
+});
+
+test('mark paid requires admin access and validates reservations and amounts', async (t) => {
+    paymentError = null;
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const base = `http://127.0.0.1:${server.address().port}/admin/reservations`;
+    const cookie = (id) => `authToken=${jwt.sign({ id }, process.env.JWT_SECRET)}`;
+    const patch = (path, id, amount = 1250) => fetch(base + path, {
+        method: 'PATCH',
+        headers: { ...(id ? { Cookie: cookie(id) } : {}), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expectedAmountCents: amount }),
+    });
+    assert.equal((await patch('/seat/9/paid', null)).status, 401);
+    for (const id of [2, 3]) assert.equal((await patch('/seat/9/paid', id)).status, 403);
+    for (const [path, amount] of [['/seat/0/paid', 1250], ['/booking/no/paid', 1250], ['/seat/9/paid', 0], ['/seat/9/paid', 1.5]]) {
+        assert.equal((await patch(path, 1, amount)).status, 400);
+    }
+    let response = await patch('/seat/9/paid', 1);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { totalAmountCents: 1250 });
+    assert.deepEqual(received, { kind: 'seat', id: '9', amount: 1250 });
+    assert.equal((await patch('/seat/99/paid', 1)).status, 404);
+    paymentError = Object.assign(new Error('Status changed'), { code: 'RESERVATION_CONFLICT' });
+    response = await patch('/booking/12345678-1234-1234-1234-123456789abc/paid', 1, 2500);
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: 'Status changed' });
 });

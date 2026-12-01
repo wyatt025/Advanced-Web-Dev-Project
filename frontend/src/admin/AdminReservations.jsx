@@ -1,164 +1,17 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
-  getAdminReservations, searchReservationUsers, createAdminReservation, deleteAdminReservation,
-  getAdminScreenings, getAdminScreening,
+  getAdminReservations, deleteAdminReservation, markAdminReservationPaid,
 } from '../api/adminApi.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
-import { regularSeats } from '../utils/screeningAvailability.js'
+import ReservationForm from './components/ReservationForm.jsx'
 import { summarizeReservationSeats } from '../utils/reservationDisplay.js'
+import { paymentTotal } from './reservationPayment.js'
 import '../pages/TicketPage.css'
 
 const statusLabels = {
   pending_payment: 'Pending payment', paid: 'Paid', unpaid: 'Unpaid',
   expired: 'Expired', cancelled: 'Cancelled',
-}
-
-function SeatPicker({ screening, selected, onChange }) {
-  const seats = regularSeats(screening)
-  const taken = new Set(screening.takenSeats)
-  const count = Math.ceil(seats.length / 10)
-  return <section className="ticket-panel" aria-label="Select seats">
-    <h2>Select seats</h2>
-    <div className="ticket-seat-map">
-      {Array.from({ length: count }, (_, index) => count - index).map((position) => {
-        const row = position >= 13 ? position + 1 : position
-        return <div key={row} className={`ticket-seat-row${position % 2 ? ' is-reversed' : ''}`}>
-          <span className="ticket-seat-row__label">{row}</span>
-          {seats.slice((position - 1) * 10, position * 10).map((seat) => <button
-            type="button" key={seat} disabled={taken.has(seat)}
-            className={`ticket-seat${taken.has(seat) ? ' is-reserved' : ''}${selected.includes(seat) ? ' is-selected' : ''}`}
-            aria-label={`Row ${row}, seat ${seat}${taken.has(seat) ? ', reserved' : ''}`}
-            aria-pressed={selected.includes(seat)}
-            onClick={() => onChange(selected.includes(seat) ? selected.filter((item) => item !== seat) : [...selected, seat].sort((a, b) => a - b))}
-          >{seat}</button>)}
-          <span className="ticket-seat-row__label">{row}</span>
-        </div>
-      })}
-    </div>
-    <div className="ticket-legend"><span><i className="ticket-legend__seat" /> Available</span><span><i className="ticket-legend__seat is-selected" /> Selected</span><span><i className="ticket-legend__seat is-reserved" /> Reserved</span></div>
-    <p>Wheelchair space booking is not available yet.</p>
-  </section>
-}
-
-function ReservationForm({ requestConfirmation, onCancel, onSaved }) {
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
-  const [userId, setUserId] = useState(null)
-  const [userQuery, setUserQuery] = useState('')
-  const [users, setUsers] = useState([])
-  const [searchedUsers, setSearchedUsers] = useState(false)
-  const [search, setSearch] = useState('')
-  const [showScreenings, setShowScreenings] = useState(false)
-  const searchInput = useRef(null)
-  const screeningListId = useId()
-  const [screenings, setScreenings] = useState([])
-  const [screening, setScreening] = useState(null)
-  const [seats, setSeats] = useState([])
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [loadingScreenings, setLoadingScreenings] = useState(true)
-
-  useEffect(() => {
-    let active = true
-    getAdminScreenings().then((items) => {
-      if (!Array.isArray(items)) throw new Error('Invalid screening list.')
-      if (active) setScreenings(items.filter((item) => new Date(item.date).getTime() > Date.now()))
-    }).catch((loadError) => { if (active) setError(loadError.message) })
-      .finally(() => { if (active) setLoadingScreenings(false) })
-    return () => { active = false }
-  }, [])
-
-  async function findUsers() {
-    setError(''); setBusy(true); setUsers([]); setSearchedUsers(false)
-    try { setUsers(await searchReservationUsers(userQuery)); setSearchedUsers(true) }
-    catch (searchError) { setError(searchError.message) }
-    finally { setBusy(false) }
-  }
-  async function selectScreening(id) {
-    setScreening(null); setSeats([]); setError('')
-    if (!id) return
-    setBusy(true)
-    try { setScreening(await getAdminScreening(id)) }
-    catch (loadError) { setError(loadError.message) }
-    finally { setBusy(false) }
-  }
-  function submit(event) {
-    event.preventDefault()
-    if (!screening || !seats.length) { setError('Choose a screening and at least one available seat.'); return }
-    requestConfirmation({
-      kind: 'confirm', title: 'Create this unpaid reservation?',
-      message: 'This will reserve the selected seats. No payment or customer notification is sent.',
-      onConfirm: async () => {
-        setBusy(true); setError('')
-        try {
-          await createAdminReservation({ name, email, phone, userId, screeningId: screening.id, seats })
-          onSaved()
-        } catch (saveError) {
-          setError(saveError.message)
-          if (screening) {
-            try { setScreening(await getAdminScreening(screening.id)); setSeats([]) }
-            catch (refreshError) { setError(`${saveError.message} Could not refresh seats: ${refreshError.message}`) }
-          }
-        } finally { setBusy(false) }
-      },
-    })
-  }
-  const matching = screenings.filter((item) => [item.title, item.cinema, item.auditorium].some((value) => String(value || '').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))
-  return <form className="admin-panel admin-reservation-form" onSubmit={submit}>
-    <h1>Add reservation</h1>
-    {error && <p role="alert">{error}</p>}
-    <fieldset disabled={busy} className="admin-screening-form__fields">
-      <label className="admin-field">Find registered customer<input value={userQuery} onChange={(event) => { setUserQuery(event.target.value); setUsers([]); setSearchedUsers(false) }} placeholder="Name or email" /></label>
-      <button type="button" className="admin-action admin-action--gold" onClick={findUsers}>Search customers</button>
-      {searchedUsers && users.length === 0 && <p>No registered customers found.</p>}
-      {users.length > 0 && <ul className="admin-reservation-search-results">{users.map((user) => <li key={user.id}>
-        <button type="button" className="admin-action admin-action--gold" onClick={() => {
-          setUserId(user.id); setName(user.name); setEmail(user.email); setPhone(user.phone || ''); setUsers([]); setSearchedUsers(false)
-        }}>{user.name} — {user.email}</button>
-      </li>)}</ul>}
-      {userId && <p>Registered customer selected. Editing contact information will make this a guest booking.</p>}
-      <label className="admin-field">Customer name<input required maxLength={255} value={name} onChange={(event) => { setName(event.target.value); setUserId(null) }} /></label>
-      <label className="admin-field">Email<input required type="email" maxLength={254} value={email} onChange={(event) => { setEmail(event.target.value); setUserId(null) }} /></label>
-      <label className="admin-field">Phone (optional)<input type="tel" maxLength={50} value={phone} onChange={(event) => { setPhone(event.target.value); setUserId(null) }} /></label>
-      <div className="admin-reservation-screening-picker">
-        <div className="admin-reservation-screening-picker__controls">
-          <label className="admin-field">Search movies or locations
-            <input ref={searchInput} type="search" value={search} disabled={loadingScreenings}
-              onChange={(event) => {
-                setSearch(event.target.value); setShowScreenings(true)
-                setScreening(null); setSeats([])
-              }}
-              onKeyDown={(event) => { if (event.key === 'Escape') setShowScreenings(false) }}
-              placeholder="Movie, cinema or theater" />
-          </label>
-          <button type="button" className="admin-action admin-action--gold" disabled={loadingScreenings}
-            aria-expanded={showScreenings} aria-controls={screeningListId}
-            onClick={() => {
-              if (!showScreenings) setSearch('')
-              setShowScreenings(!showScreenings)
-            }}>{showScreenings ? 'Close list' : 'Browse screenings'}</button>
-        </div>
-        {loadingScreenings && <p role="status">Loading screenings...</p>}
-        <div id={screeningListId} hidden={!showScreenings}>
-          <p role="status">{matching.length === 0 ? 'No screenings match your search.' : `${matching.length} ${matching.length === 1 ? 'screening' : 'screenings'} available.`}</p>
-          {matching.length > 0 && <ul className="admin-reservation-screening-results">
-            {matching.map((item) => <li key={item.id}><button type="button" onClick={() => {
-              setSearch(item.title); setShowScreenings(false); searchInput.current?.focus(); selectScreening(item.id)
-            }}>{item.title} — {formatScreeningDate(item.date)} — {item.auditorium}, {item.cinema}</button></li>)}
-          </ul>}
-        </div>
-        {screening && <p>Selected screening: {screening.title} — {formatScreeningDate(screening.date)} — {screening.auditorium}, {screening.cinema}</p>}
-      </div>
-      {screening && <SeatPicker screening={screening} selected={seats} onChange={setSeats} />}
-      <p>Selected seats: {seats.join(', ') || 'none'}</p>
-      <div className="admin-screening-form__actions">
-        <button type="submit" className="admin-action admin-action--green">Confirm</button>
-        <button type="button" className="admin-action admin-action--gold" onClick={onCancel}>Cancel</button>
-      </div>
-    </fieldset>
-  </form>
 }
 
 export default function AdminReservations({ requestConfirmation }) {
@@ -199,6 +52,24 @@ export default function AdminReservations({ requestConfirmation }) {
       },
     })
   }
+  function requestPayment(booking) {
+    const total = paymentTotal(booking)
+    if (total === null) {
+      setError('The current ticket price or seat count is invalid. Reload and review the reservation.')
+      return
+    }
+    requestConfirmation({
+      kind: 'confirm', title: 'Mark this reservation as paid?',
+      message: `Confirm that €${(total / 100).toFixed(2)} has been collected at the cinema. This does not process a payment or notify the customer.`,
+      onConfirm: async () => {
+        setError('')
+        try {
+          await markAdminReservationPaid(booking, total)
+          setNotice('In-person payment recorded.'); setSelected(null); setSection('list'); refresh()
+        } catch (paymentError) { setError(paymentError.message) }
+      },
+    })
+  }
   const filtered = bookings.filter((item) => {
     const text = query.trim().toLocaleLowerCase()
     return (!screeningFilter || item.screeningId === screeningFilter.id) && (!status || item.status === status) &&
@@ -224,11 +95,11 @@ export default function AdminReservations({ requestConfirmation }) {
           <div className="admin-movies__details"><strong>{item.title}</strong><span>{formatScreeningDate(item.screeningDate)}</span></div>
           <span>Seats: {summarizeReservationSeats(item.seats)}</span>
           <span className={`admin-reservation-status admin-reservation-status--${item.status}`}>{statusLabels[item.status] || item.status}</span>
-          <div className="admin-movies__actions"><button type="button" className="admin-action admin-action--gold" onClick={() => { setSelected(item); setError(''); setSection('details') }}>Details</button><button type="button" className="admin-action admin-action--red" disabled={item.status === 'pending_payment'} title={item.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(item)}>Delete</button></div>
+          <div className="admin-movies__actions"><button type="button" className="admin-action admin-action--gold" onClick={() => { setSelected(item); setError(''); setSection('details') }}>Details</button>{item.status === 'unpaid' && <button type="button" className="admin-action admin-action--green" onClick={() => requestPayment(item)}>Mark paid</button>}<button type="button" className="admin-action admin-action--red" disabled={item.status === 'pending_payment'} title={item.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(item)}>Delete</button></div>
         </li>)}</ul>}
     </section>}
     {section === 'details' && selected && <section className="admin-panel">
-      <div className="admin-detail-toolbar"><button className="admin-action admin-action--gold" onClick={() => setSection('list')}>Back to reservations</button><button className="admin-action admin-action--red" disabled={selected.status === 'pending_payment'} title={selected.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(selected)}>Delete</button></div>
+      <div className="admin-detail-toolbar"><button className="admin-action admin-action--gold" onClick={() => setSection('list')}>Back to reservations</button><div className="admin-detail-toolbar__actions">{selected.status === 'unpaid' && <button type="button" className="admin-action admin-action--green" onClick={() => requestPayment(selected)}>Mark paid</button>}<button className="admin-action admin-action--red" disabled={selected.status === 'pending_payment'} title={selected.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(selected)}>Delete</button></div></div>
       <h1>Reservation details</h1>
       <p><strong>Customer:</strong> {selected.customerName || 'Name unavailable'}</p>
       <p><strong>Email:</strong> {selected.email || 'Unavailable'}</p>
@@ -237,6 +108,7 @@ export default function AdminReservations({ requestConfirmation }) {
       <p><strong>Screening:</strong> {formatScreeningDate(selected.screeningDate)} — {selected.auditorium}, {selected.cinema}</p>
       <p><strong>Seats:</strong> {selected.seats.join(', ') || 'None'}</p>
       <p><strong>Status:</strong> {statusLabels[selected.status] || selected.status}</p>
+      {selected.status === 'unpaid' && <p><strong>Current total:</strong> {paymentTotal(selected) === null ? 'Unavailable' : `€${(paymentTotal(selected) / 100).toFixed(2)}`}</p>}
     </section>}
     {section === 'add' && <ReservationForm requestConfirmation={requestConfirmation} onCancel={() => requestConfirmation({ kind: 'cancel', title: 'Discard your changes?', onConfirm: () => { setError(''); setSection('list') } })} onSaved={() => { setNotice('Unpaid reservation created.'); setSection('list'); refresh() }} />}
   </>

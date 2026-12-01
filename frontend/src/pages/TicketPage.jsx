@@ -28,7 +28,7 @@ function leavesSeatGap(seats) {
   )
 }
 
-function TicketPage({ session, sessionLoading, sessionError }) {
+function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) {
   const { movieId } = useParams()
   const requestKey = movieId
   const [movieResult, setMovieResult] = useState(null)
@@ -133,11 +133,20 @@ function TicketPage({ session, sessionLoading, sessionError }) {
         screeningId: Number(selectedScreening.id),
         seatIds: selectedSeats,
       }
-      if (!session) checkoutRequest.email = email
+      if (session) {
+        checkoutRequest.expectsAuthenticatedSession = true
+      } else {
+        checkoutRequest.email = email
+      }
       const { url } = await startCheckout(checkoutRequest)
       window.location.assign(url)
     } catch (error) {
-      setCheckoutError(error.message || 'Could not start checkout.')
+      if (error.status === 401) {
+        onSessionChange(null)
+        setCheckoutError('Your session is no longer valid. Enter an email to continue as a guest or sign in again.')
+      } else {
+        setCheckoutError(error.message || 'Could not start checkout.')
+      }
       if (error.status === 409) {
         setBooking({
           key: requestKey,

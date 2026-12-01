@@ -291,6 +291,7 @@ test('starts checkout from a real screening id and persists the generated sessio
         },
         body: JSON.stringify({ screeningId: 1, seatIds: [], email: 'buyer@example.com' }),
     });
+
     assert.equal(invalid.status, 400);
 
     const checkout = await fetch(`${base}/checkout-sessions`, {
@@ -318,7 +319,7 @@ test('starts checkout from a real screening id and persists the generated sessio
             Origin: process.env.FRONTEND_ORIGIN,
             Cookie: `authToken=${jwt.sign({ id: 23 }, process.env.JWT_SECRET)}`,
         },
-        body: JSON.stringify({ screeningId: 8, seatIds: [3], email: 'wrong@example.com' }),
+        body: JSON.stringify({ screeningId: 8, seatIds: [3], email: 'wrong@example.com', expectsAuthenticatedSession: true }),
     });
     assert.equal(accountCheckout.status, 201);
     assert.equal(pendingBookings[1].userId, 23);
@@ -342,6 +343,84 @@ test('starts checkout from a real screening id and persists the generated sessio
         body: JSON.stringify({ value: 42 }),
     });
     assert.deepEqual(await other.json(), { value: 42 });
+});
+
+test('expired cookies allow explicit guest checkout and are cleared without silently linking accounts', async (t) => {
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const url = `http://127.0.0.1:${server.address().port}/checkout-sessions`;
+    const expired = jwt.sign({ id: 23 }, process.env.JWT_SECRET, { expiresIn: -1 });
+    const post = (token, body) => fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: process.env.FRONTEND_ORIGIN, Cookie: `authToken=${token}` },
+        body: JSON.stringify(body),
+    });
+    const count = pendingBookings.length;
+    const noEmail = await post(expired, { screeningId: 8, seatIds: [1] });
+    assert.equal(noEmail.status, 401);
+    assert.ok((await noEmail.json()).error.includes('Enter an email'));
+    assert.ok(noEmail.headers.get('set-cookie').includes('authToken=;'));
+    assert.equal(pendingBookings.length, count);
+
+    const clearedInAnotherTab = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: process.env.FRONTEND_ORIGIN },
+        body: JSON.stringify({ screeningId: 8, seatIds: [1], expectsAuthenticatedSession: true }),
+    });
+    assert.equal(clearedInAnotherTab.status, 401);
+    assert.ok((await clearedInAnotherTab.json()).error.includes('Enter an email'));
+    assert.equal(pendingBookings.length, count);
+
+    const intendedAccount = await post(expired, {
+        screeningId: 8, seatIds: [1], email: 'guest@example.com', expectsAuthenticatedSession: true,
+    });
+    assert.equal(intendedAccount.status, 401);
+    assert.equal(pendingBookings.length, count);
+
+    const guest = await post(expired, { screeningId: 8, seatIds: [1], email: 'guest@example.com' });
+    assert.equal(guest.status, 201);
+    assert.ok(guest.headers.get('set-cookie').includes('authToken=;'));
+    assert.equal(pendingBookings.length, count + 1);
+    assert.equal(pendingBookings[count].userId, null);
+    assert.equal(pendingBookings[count].email, 'guest@example.com');
+
+    const invalid = await post('invalid', { screeningId: 8, seatIds: [1], email: 'guest@example.com' });
+    assert.equal(invalid.status, 401);
+    assert.ok(invalid.headers.get('set-cookie').includes('authToken=;'));
+    assert.equal(pendingBookings.length, count + 1);
+});
+
+test('checkout reports authentication configuration and account lookup failures', async (t) => {
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const url = `http://127.0.0.1:${server.address().port}/checkout-sessions`;
+    const token = jwt.sign({ id: 23 }, process.env.JWT_SECRET);
+    const post = () => fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: process.env.FRONTEND_ORIGIN, Cookie: `authToken=${token}` },
+        body: JSON.stringify({ screeningId: 8, seatIds: [1], email: 'guest@example.com' }),
+    });
+    const count = pendingBookings.length;
+    const secret = process.env.JWT_SECRET;
+    const authPool = require('../config/database').auth;
+    const execute = authPool.execute;
+    try {
+        delete process.env.JWT_SECRET;
+        const missingSecret = await post();
+        assert.equal(missingSecret.status, 500);
+        assert.equal(missingSecret.headers.get('set-cookie'), null);
+        process.env.JWT_SECRET = secret;
+        authPool.execute = async () => { throw Object.assign(new Error('database unavailable'), { code: 'DB_DOWN' }); };
+        const unavailable = await post();
+        assert.equal(unavailable.status, 500);
+        assert.equal(unavailable.headers.get('set-cookie'), null);
+        assert.equal(pendingBookings.length, count);
+    } finally {
+        process.env.JWT_SECRET = secret;
+        authPool.execute = execute;
+    }
 });
 
 test('verifies raw webhook signatures and delegates event idempotency', async (t) => {

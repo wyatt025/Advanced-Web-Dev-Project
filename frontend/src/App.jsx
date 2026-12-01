@@ -77,7 +77,7 @@ function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/movies/:movieId/tickets" element={
-              <TicketPage session={session} sessionLoading={sessionLoading} sessionError={sessionError} />
+              <TicketPage session={session} sessionLoading={sessionLoading} sessionError={sessionError} onSessionChange={updateSession} />
             } />
             <Route path="/movies/:movieId" element={<MoviePage />} />
             <Route path="/about" element={<AboutPage />} />

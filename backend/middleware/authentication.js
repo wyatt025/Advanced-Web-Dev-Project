@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const pools = require('../config/database');
+const { authCookieOptions } = require('./authCookie');
 
 async function authenticate(req, res, next) {
     const token = req.cookies.authToken;
@@ -15,9 +16,11 @@ async function authenticate(req, res, next) {
     try {
         decoded = jwt.verify(token, process.env.JWT_SECRET);
     } catch (err) {
+        res.clearCookie('authToken', authCookieOptions);
         return res.status(401).json({ error: 'Invalid or expired token' });
     }
     if (!decoded || !Number.isInteger(decoded.id) || decoded.id <= 0) {
+        res.clearCookie('authToken', authCookieOptions);
         return res.status(401).json({ error: 'Invalid token' });
     }
 
@@ -26,6 +29,7 @@ async function authenticate(req, res, next) {
             'SELECT id, role, email FROM users WHERE id = ?', [decoded.id]
         );
         if (!rows[0]) {
+            res.clearCookie('authToken', authCookieOptions);
             return res.status(401).json({ error: 'Account no longer exists' });
         }
         req.user = rows[0];
@@ -48,9 +52,15 @@ async function optionalAuthenticate(req, res, next) {
     try {
         decoded = jwt.verify(token, process.env.JWT_SECRET);
     } catch (err) {
+        res.clearCookie('authToken', authCookieOptions);
+        if (err instanceof jwt.TokenExpiredError) {
+            req.authExpired = true;
+            return next();
+        }
         return res.status(401).json({ error: 'Invalid or expired token' });
     }
     if (!decoded || !Number.isInteger(decoded.id) || decoded.id <= 0) {
+        res.clearCookie('authToken', authCookieOptions);
         return res.status(401).json({ error: 'Invalid token' });
     }
 
@@ -59,6 +69,7 @@ async function optionalAuthenticate(req, res, next) {
             'SELECT id, role, email FROM users WHERE id = ?', [decoded.id]
         );
         if (!rows[0]) {
+            res.clearCookie('authToken', authCookieOptions);
             return res.status(401).json({ error: 'Account no longer exists' });
         }
         req.user = rows[0];

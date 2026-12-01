@@ -65,6 +65,12 @@ function createStripeRouter({
             return res.status(400).json({ error: 'Choose seats and enter a valid email address.' });
         }
         const userId = req.user ? req.user.id : null;
+        if (!userId && (req.body.expectsAuthenticatedSession === true ||
+            (req.authExpired && !emailAddress(req.body.email)))) {
+            return res.status(401).json({
+                error: 'Your session expired. Enter an email to continue as a guest or sign in again.',
+            });
+        }
         const email = userId
             ? emailAddress(req.user.email)
             : emailAddress(req.body && req.body.email);
