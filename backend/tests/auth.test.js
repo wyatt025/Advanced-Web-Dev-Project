@@ -149,7 +149,17 @@ test('auth router protects account details and preserves logout and origin check
     t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
     const base = `http://127.0.0.1:${server.address().port}/auth`;
     assert.equal((await fetch(`${base}/me`)).status, 401);
-    assert.equal((await fetch(`${base}/me`, { headers: { Cookie: 'authToken=invalid' } })).status, 401);
+    for (const token of ['invalid', jwt.sign({ id: 1 }, process.env.JWT_SECRET, { expiresIn: -1 })]) {
+        const invalid = await fetch(`${base}/me`, { headers: { Cookie: `authToken=${token}` } });
+        assert.equal(invalid.status, 401);
+        assert.ok(invalid.headers.get('set-cookie').includes('authToken=;'));
+        assert.ok(invalid.headers.get('set-cookie').includes('HttpOnly'));
+        assert.ok(invalid.headers.get('set-cookie').includes('Path=/'));
+    }
+    const deleted = jwt.sign({ id: 99 }, process.env.JWT_SECRET);
+    const missingAccount = await fetch(`${base}/me`, { headers: { Cookie: `authToken=${deleted}` } });
+    assert.equal(missingAccount.status, 401);
+    assert.ok(missingAccount.headers.get('set-cookie').includes('authToken=;'));
     const token = jwt.sign({ id: 1 }, process.env.JWT_SECRET);
     const response = await fetch(`${base}/me`, { headers: { Cookie: `authToken=${token}` } });
     assert.equal(response.status, 200);
