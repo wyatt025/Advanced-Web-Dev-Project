@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { createServer } from 'vite'
 
 test('extracted admin components render their existing forms and views', async (t) => {
@@ -34,8 +35,17 @@ test('extracted admin components render their existing forms and views', async (
 
   const ReservationForm = await load('ReservationForm')
   const reservationForm = render(ReservationForm, { requestConfirmation: noop, onCancel: noop, onSaved: noop })
-  assert.ok(reservationForm.includes('Add reservation'))
+  assert.ok(reservationForm.includes('Add unpaid booking'))
   assert.ok(reservationForm.includes('Browse screenings'))
+  assert.ok(render(ReservationForm, { requestConfirmation: noop, onCancel: noop, onSaved: noop, advanceReservation: true }).includes('Add reservation'))
+
+  const AdminReservations = (await server.ssrLoadModule('/src/admin/AdminReservations.jsx')).default
+  const renderAdminList = (purchases) => renderToStaticMarkup(
+    React.createElement(MemoryRouter, null, React.createElement(AdminReservations, { purchases, requestConfirmation: noop }))
+  )
+  assert.ok(renderAdminList(false).includes('<h1>Reservations</h1>'))
+  assert.ok(renderAdminList(true).includes('<h1>Ticket Purchases</h1>'))
+  assert.ok(renderAdminList(true).includes('Add unpaid booking'))
 
   const SeatPicker = await load('SeatPicker')
   const seats = render(SeatPicker, {

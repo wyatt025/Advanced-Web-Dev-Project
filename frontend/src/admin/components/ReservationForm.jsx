@@ -3,7 +3,7 @@ import { searchReservationUsers, createAdminReservation, getAdminScreenings, get
 import { formatScreeningDate } from '../../utils/screeningDates.js'
 import SeatPicker from './SeatPicker.jsx'
 
-export default function ReservationForm({ requestConfirmation, onCancel, onSaved }) {
+export default function ReservationForm({ requestConfirmation, onCancel, onSaved, advanceReservation = false }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -26,11 +26,11 @@ export default function ReservationForm({ requestConfirmation, onCancel, onSaved
     let active = true
     getAdminScreenings().then((items) => {
       if (!Array.isArray(items)) throw new Error('Invalid screening list.')
-      if (active) setScreenings(items.filter((item) => new Date(item.date).getTime() > Date.now()))
+      if (active) setScreenings(items.filter((item) => new Date(item.date).getTime() > Date.now() + (advanceReservation ? 2 * 60 * 60 * 1000 : 0)))
     }).catch((loadError) => { if (active) setError(loadError.message) })
       .finally(() => { if (active) setLoadingScreenings(false) })
     return () => { active = false }
-  }, [])
+  }, [advanceReservation])
 
   async function findUsers() {
     setError(''); setBusy(true); setUsers([]); setSearchedUsers(false)
@@ -48,14 +48,17 @@ export default function ReservationForm({ requestConfirmation, onCancel, onSaved
   }
   function submit(event) {
     event.preventDefault()
+    if (advanceReservation && !userId) { setError('Select a registered customer for this reservation.'); return }
     if (!screening || !seats.length) { setError('Choose a screening and at least one available seat.'); return }
     requestConfirmation({
       kind: 'confirm', title: 'Create this unpaid reservation?',
-      message: 'This will reserve the selected seats. No payment or customer notification is sent.',
+      message: advanceReservation
+        ? 'The seats are held until two hours before the screening. No payment or customer notification is sent.'
+        : 'This will reserve the selected seats. No payment or customer notification is sent.',
       onConfirm: async () => {
         setBusy(true); setError('')
         try {
-          await createAdminReservation({ name, email, phone, userId, screeningId: screening.id, seats })
+          await createAdminReservation({ name, email, phone, userId, screeningId: screening.id, seats, advanceReservation })
           onSaved()
         } catch (saveError) {
           setError(saveError.message)
@@ -69,7 +72,7 @@ export default function ReservationForm({ requestConfirmation, onCancel, onSaved
   }
   const matching = screenings.filter((item) => [item.title, item.cinema, item.auditorium].some((value) => String(value || '').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))
   return <form className="admin-panel admin-reservation-form" onSubmit={submit}>
-    <h1>Add reservation</h1>
+    <h1>{advanceReservation ? 'Add reservation' : 'Add unpaid booking'}</h1>
     {error && <p role="alert">{error}</p>}
     <fieldset disabled={busy} className="admin-screening-form__fields">
       <label className="admin-field">Find registered customer<input value={userQuery} onChange={(event) => { setUserQuery(event.target.value); setUsers([]); setSearchedUsers(false) }} placeholder="Name or email" /></label>
@@ -80,7 +83,7 @@ export default function ReservationForm({ requestConfirmation, onCancel, onSaved
           setUserId(user.id); setName(user.name); setEmail(user.email); setPhone(user.phone || ''); setUsers([]); setSearchedUsers(false)
         }}>{user.name} — {user.email}</button>
       </li>)}</ul>}
-      {userId && <p>Registered customer selected. Editing contact information will make this a guest booking.</p>}
+      {userId && <p>Registered customer selected. Editing contact information will clear the customer selection.</p>}
       <label className="admin-field">Customer name<input required maxLength={255} value={name} onChange={(event) => { setName(event.target.value); setUserId(null) }} /></label>
       <label className="admin-field">Email<input required type="email" maxLength={254} value={email} onChange={(event) => { setEmail(event.target.value); setUserId(null) }} /></label>
       <label className="admin-field">Phone (optional)<input type="tel" maxLength={50} value={phone} onChange={(event) => { setPhone(event.target.value); setUserId(null) }} /></label>

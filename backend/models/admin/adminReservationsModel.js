@@ -12,7 +12,11 @@ function conflict(message) {
 module.exports = {
     async list() {
         const [rows] = await pools.admin.execute(
-            `SELECT b.id, 'booking' AS kind, b.status, b.email, s.id AS screeningId, b.created_at AS createdAt,
+            `SELECT b.id, 'booking' AS kind,
+                IF(b.advance_reservation AND b.status = 'unpaid' AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR), 'expired', b.status) AS status,
+                b.advance_reservation AS advanceReservation, b.reserved_seats AS reservedSeats,
+                CONCAT(DATE_FORMAT(DATE_SUB(s.date, INTERVAL 2 HOUR), '%Y-%m-%dT%H:%i:%s'), 'Z') AS deadline,
+                b.email, s.id AS screeningId, b.created_at AS createdAt,
                 COALESCE(b.customer_name, u.username) AS customerName,
                 COALESCE(b.customer_phone, u.phone) AS customerPhone,
                 m.title, m.price AS ticketPrice, c.name AS cinema, a.name AS auditorium,
@@ -26,7 +30,7 @@ module.exports = {
              LEFT JOIN users u ON u.id = b.user_id
              LEFT JOIN reservations r ON r.booking_id = b.id
              UNION ALL
-             SELECT r.id, 'seat', IF(r.isPaid, 'paid', 'unpaid'), u.email, s.id, r.created_at,
+             SELECT r.id, 'seat', IF(r.isPaid, 'paid', 'unpaid'), FALSE, NULL, NULL, u.email, s.id, r.created_at,
                 u.username, u.phone, m.title, m.price, c.name, a.name,
                 CONCAT(DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s'), 'Z'), r.seatNumber
              FROM reservations r
@@ -42,12 +46,13 @@ module.exports = {
         for (const row of rows) {
             const key = `${row.kind}:${row.id}`;
             if (!bookings.has(key)) {
-                const { seatNumber, ...booking } = row;
-                bookings.set(key, { ...booking, seats: [] });
+                const { seatNumber, reservedSeats, ...booking } = row;
+                const savedSeats = typeof reservedSeats === 'string' ? JSON.parse(reservedSeats) : reservedSeats;
+                bookings.set(key, { ...booking, seats: savedSeats || [], usesSavedSeats: Boolean(savedSeats) });
             }
-            if (row.seatNumber !== null) bookings.get(key).seats.push(row.seatNumber);
+            if (row.seatNumber !== null && !bookings.get(key).usesSavedSeats) bookings.get(key).seats.push(row.seatNumber);
         }
-        return [...bookings.values()];
+        return [...bookings.values()].map(({ usesSavedSeats, ...booking }) => booking);
     },
     async searchUsers(query) {
         const [rows] = await pools.admin.execute(
@@ -65,8 +70,8 @@ module.exports = {
                  FROM screenings s
                  JOIN auditoriums a ON a.id = s.auditorium_id
                  JOIN cinemas c ON c.id = a.cinema_id
-                 WHERE s.id = ? AND s.date > UTC_TIMESTAMP() AND a.isOpen = TRUE AND c.isOpen = TRUE
-                 FOR UPDATE`, [input.screeningId]
+                 WHERE s.id = ? AND s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? HOUR) AND a.isOpen = TRUE AND c.isOpen = TRUE
+                 FOR UPDATE`, [input.screeningId, input.advanceReservation ? 2 : 0]
             );
             if (!screenings.length) throw conflict('That screening is no longer available.');
             const screening = screenings[0];
@@ -81,6 +86,13 @@ module.exports = {
                 [input.screeningId]
             );
             await connection.execute(
+                `UPDATE ticket_bookings b JOIN screenings s ON s.id = b.screening_id
+                 SET b.status = 'expired'
+                 WHERE b.screening_id = ? AND b.advance_reservation = TRUE AND b.status = 'unpaid'
+                   AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)`,
+                [input.screeningId]
+            );
+            await connection.execute(
                 `DELETE r FROM reservations r JOIN ticket_bookings b ON b.id = r.booking_id
                  WHERE b.screening_id = ? AND b.status IN ('expired', 'cancelled') AND r.isPaid = FALSE`,
                 [input.screeningId]
@@ -92,12 +104,17 @@ module.exports = {
             );
             if (taken.length) throw conflict('One or more selected seats are no longer available.');
             const id = crypto.randomUUID();
-            await connection.execute(
+            const [created] = await connection.execute(
                 `INSERT INTO ticket_bookings
-                 (id, screening_id, user_id, email, customer_name, customer_phone, status, hold_expires_at)
-                 VALUES (?, ?, ?, ?, ?, ?, 'unpaid', UTC_TIMESTAMP())`,
-                [id, input.screeningId, input.userId || null, input.email, input.name, input.phone || null]
+                 (id, screening_id, user_id, email, customer_name, customer_phone, status, hold_expires_at, advance_reservation, reserved_seats)
+                 SELECT ?, s.id, ?, ?, ?, ?, 'unpaid', UTC_TIMESTAMP(), ?, ?
+                 FROM screenings s WHERE s.id = ?
+                   AND s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? HOUR)`,
+                [id, input.userId || null, input.email, input.name, input.phone || null,
+                    Boolean(input.advanceReservation), input.advanceReservation ? JSON.stringify(seats) : null,
+                    input.screeningId, input.advanceReservation ? 2 : 0]
             );
+            if (created.affectedRows !== 1) throw conflict('That screening is no longer available.');
             for (const seat of seats) {
                 await connection.execute(
                     `INSERT INTO reservations (seatNumber, auditorium_id, user_id, screening_id, isPaid, booking_id)
@@ -114,12 +131,15 @@ module.exports = {
     async markPaid(kind, id, expectedAmountCents) {
         return transaction(pools.admin, 'Reservation', async (connection) => {
             const [rows] = kind === 'booking'
-                ? await connection.execute('SELECT status, screening_id AS screeningId FROM ticket_bookings WHERE id = ? FOR UPDATE', [id])
+                ? await connection.execute(`SELECT b.status, b.screening_id AS screeningId,
+                    (b.advance_reservation AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS deadlinePassed
+                    FROM ticket_bookings b JOIN screenings s ON s.id = b.screening_id WHERE b.id = ? FOR UPDATE`, [id])
                 : await connection.execute('SELECT isPaid, screening_id AS screeningId FROM reservations WHERE id = ? AND booking_id IS NULL FOR UPDATE', [id]);
             if (!rows.length) return null;
             if (kind === 'booking' ? rows[0].status !== 'unpaid' : Boolean(rows[0].isPaid)) {
                 throw conflict('This reservation is no longer unpaid. Reload and review its status.');
             }
+            if (rows[0].deadlinePassed) throw conflict('The reservation payment deadline has passed.');
 
             let seatCount = 1;
             if (kind === 'booking') {
@@ -144,10 +164,13 @@ module.exports = {
                 throw conflict('The price or seat count changed. Reload and review the total before confirming.');
             }
             if (kind === 'booking') {
-                await connection.execute(
-                    "UPDATE ticket_bookings SET status = 'paid', total_amount_cents = ?, paid_at = UTC_TIMESTAMP(), in_person_paid_at = UTC_TIMESTAMP() WHERE id = ?",
+                const [updated] = await connection.execute(
+                    `UPDATE ticket_bookings b JOIN screenings s ON s.id = b.screening_id
+                     SET b.status = 'paid', b.total_amount_cents = ?, b.paid_at = UTC_TIMESTAMP(), b.in_person_paid_at = UTC_TIMESTAMP()
+                     WHERE b.id = ? AND (b.advance_reservation = FALSE OR s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR))`,
                     [totalAmountCents, id]
                 );
+                if (updated.affectedRows !== 1) throw conflict('The reservation payment deadline has passed.');
                 await connection.execute('UPDATE reservations SET isPaid = TRUE WHERE booking_id = ?', [id]);
             } else {
                 await connection.execute(
@@ -161,7 +184,9 @@ module.exports = {
     async delete(kind, id, expectedStatus) {
         return transaction(pools.admin, 'Reservation', async (connection) => {
             if (kind === 'booking') {
-                const [rows] = await connection.execute('SELECT status FROM ticket_bookings WHERE id = ? FOR UPDATE', [id]);
+                const [rows] = await connection.execute(`SELECT IF(b.advance_reservation AND b.status = 'unpaid'
+                    AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR), 'expired', b.status) AS status
+                    FROM ticket_bookings b JOIN screenings s ON s.id = b.screening_id WHERE b.id = ? FOR UPDATE`, [id]);
                 if (!rows.length) return false;
                 if (rows[0].status === 'pending_payment') throw conflict('Pending-payment bookings cannot be deleted while checkout may be active.');
                 if (rows[0].status !== expectedStatus) throw conflict('The booking status changed. Reload and review it before deleting.');

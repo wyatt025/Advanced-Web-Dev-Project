@@ -53,9 +53,19 @@ admin role the booking permissions required by the feature.
 The reservation list and customer search use `users.username` as the account
 name and require the admin database role to have SELECT access to that column.
 
-Admin-created reservations hold seats as unpaid bookings. Pending-payment
-bookings cannot be deleted from the admin interface. Deleting a paid booking
-does not issue a refund or notify the customer.
+Apply `migrations/20261201_in_person_payments.sql` and then
+`migrations/20261202_advance_reservations.sql` once on existing databases
+before deploying the advance-reservation update. Fresh databases receive the
+same schema through `init.sql`. Existing bookings remain legacy purchases.
+
+Admins can create advance reservations for registered customers until two hours
+before the screening and record an in-person payment before that deadline.
+Unpaid seats become available at the deadline; the reservation and its original
+seat numbers remain in the admin history. Moving a screening also moves active
+reservation deadlines; reservations already expired are not revived. The
+customer self-service reservation and online payment flows are not yet available.
+Pending-payment checkout bookings cannot be deleted from the admin interface.
+Deleting a paid booking does not issue a refund or notify the customer.
 
 # Admin locations
 

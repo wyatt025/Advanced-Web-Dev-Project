@@ -153,6 +153,7 @@
 .admin-reservation-status { border: 1px solid #75643f; border-radius: 6px; padding: 6px; }
 .admin-reservation-status--paid { color: #80cf6a; border-color: #57a643; }
 .admin-reservation-status--unpaid, .admin-reservation-status--pending_payment { color: #e4c555; border-color: #a58a32; }
+.admin-reservation-status--reservation-pending { color: #fff; border-color: #fff; }
 .admin-reservation-status--cancelled, .admin-reservation-status--expired { color: #ec8888; border-color: #c62828; }
 .admin-reservation-form h1 { line-height: 1.2; }
 .admin-reservation-form .admin-screening-form__fields > .admin-action { justify-self: start; }

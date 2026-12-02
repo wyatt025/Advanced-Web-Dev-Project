@@ -26,6 +26,7 @@ function AdminDashboard() {
   const isMovies = pathname === '/admin/movies' || pathname === '/admin/movies/'
   const isScreenings = pathname === '/admin/screenings' || pathname === '/admin/screenings/'
   const isReservations = pathname === '/admin/reservations' || pathname === '/admin/reservations/'
+  const isTicketPurchases = pathname === '/admin/ticket-purchases' || pathname === '/admin/ticket-purchases/'
   const isUsers = pathname === '/admin/users' || pathname === '/admin/users/'
   const isLocations = pathname === '/admin/locations' || pathname === '/admin/locations/'
   const isDashboard = pathname === '/admin' || pathname === '/admin/'
@@ -223,9 +224,10 @@ function AdminDashboard() {
       )}
       {isScreenings && <AdminScreenings requestConfirmation={setConfirmation} />}
       {isReservations && <AdminReservations requestConfirmation={setConfirmation} />}
+      {isTicketPurchases && <AdminReservations purchases requestConfirmation={setConfirmation} />}
       {isUsers && <AdminUsers requestConfirmation={setConfirmation} />}
       {isLocations && <AdminLocations requestConfirmation={setConfirmation} />}
-      {!isDashboard && !isMovies && !isScreenings && !isReservations && !isUsers && !isLocations && <section className="admin-panel"><h1>Coming later</h1><p>This admin section is not available yet.</p></section>}
+      {!isDashboard && !isMovies && !isScreenings && !isReservations && !isTicketPurchases && !isUsers && !isLocations && <section className="admin-panel"><h1>Coming later</h1><p>This admin section is not available yet.</p></section>}
       {confirmation && <ConfirmationDialog confirmation={confirmation} onDismiss={() => setConfirmation(null)} />}
     </main>
   )

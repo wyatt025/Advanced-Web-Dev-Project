@@ -125,6 +125,19 @@ module.exports = {
             }
             await checkFuture(connection, screening);
             await checkScreeningAvailability(connection, screening, movies.get(screening.movieId).runtime_minutes, id);
+            await connection.execute(
+                `UPDATE ticket_bookings b JOIN screenings s ON s.id = b.screening_id
+                 SET b.status = 'expired'
+                 WHERE b.screening_id = ? AND b.advance_reservation = TRUE AND b.status = 'unpaid'
+                   AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)`,
+                [id]
+            );
+            await connection.execute(
+                `DELETE r FROM reservations r JOIN ticket_bookings b ON b.id = r.booking_id
+                 WHERE b.screening_id = ? AND b.advance_reservation = TRUE
+                   AND b.status = 'expired' AND r.isPaid = FALSE`,
+                [id]
+            );
             await connection.execute('UPDATE screenings SET movie_id = ?, auditorium_id = ?, date = ? WHERE id = ?',
                 [screening.movieId, screening.auditoriumId, screening.date, id]);
             await connection.execute('UPDATE movies SET coming_soon = FALSE WHERE id = ?', [screening.movieId]);

@@ -97,7 +97,7 @@ export default function AdminScreenings({ requestConfirmation }) {
           </li>
         })}</ul>}
     </section>}
-    {section === 'details' && selected && <ScreeningDetails screening={selected} onBack={() => setSection('list')} onEdit={() => setSection('edit')} onMovie={() => navigate('/admin/movies', { state: { movieId: selected.movieId } })} onReservations={() => navigate('/admin/reservations', { state: { screeningId: selected.id, screeningTitle: selected.title } })} />}
+    {section === 'details' && selected && <ScreeningDetails screening={selected} onBack={() => setSection('list')} onEdit={() => setSection('edit')} onMovie={() => navigate('/admin/movies', { state: { movieId: selected.movieId } })} onReservations={() => navigate('/admin/ticket-purchases', { state: { screeningId: selected.id, screeningTitle: selected.title } })} />}
     {(section === 'add' || section === 'edit') && <ScreeningForm key={section === 'edit' ? selected.id : 'add'} screening={section === 'edit' ? selected : null} movies={movies} auditoriums={auditoriums} requestConfirmation={requestConfirmation} onDelete={requestDelete}
       onCancel={() => requestConfirmation({ kind: 'cancel', title: 'Discard your changes?', onConfirm: () => { setError(''); setSection(section === 'edit' ? 'details' : 'list') } })}
       onSaved={(edited) => { setSection('list'); setSelected(null); setNotice(edited ? 'Screening updated.' : 'Screenings added.'); setRevision((value) => value + 1) }} />}

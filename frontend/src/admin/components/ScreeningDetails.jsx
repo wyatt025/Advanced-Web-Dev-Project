@@ -13,7 +13,7 @@ export default function ScreeningDetails({ screening, onBack, onEdit, onMovie, o
       <div className="admin-detail-toolbar__actions">
         <button className="admin-action admin-action--gold" onClick={onMovie}>Movie details</button>
         <button className="admin-action admin-action--gold" onClick={onEdit}>Edit screening</button>
-        <button className="admin-action admin-action--gold" onClick={onReservations}>View reservations</button>
+        <button className="admin-action admin-action--gold" onClick={onReservations}>View ticket purchases</button>
       </div>
     </div>
     <div className={`movie-detail${screening.posterUrl ? '' : ' movie-detail--without-poster'}`}>

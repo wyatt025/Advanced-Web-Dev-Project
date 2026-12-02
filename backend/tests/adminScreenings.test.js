@@ -82,6 +82,9 @@ test('closed auditoriums are rejected', async () => {
 test('reserved screening allows time change but rejects movie or auditorium changes', async () => {
     reservations = true;
     assert.equal(await model.update(4, screening), true);
+    const expire = calls.findIndex((call) => call.sql?.includes("b.advance_reservation = TRUE AND b.status = 'unpaid'"));
+    const updateTime = calls.findIndex((call) => call.sql?.startsWith('UPDATE screenings'));
+    assert.ok(expire >= 0 && expire < updateTime);
     const check = calls.find((call) => call.sql?.includes('SELECT s.id, m.runtime_minutes'));
     assert.equal(check.params[1], 4);
     calls = [];

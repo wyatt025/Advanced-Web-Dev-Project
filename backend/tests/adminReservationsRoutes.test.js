@@ -47,7 +47,10 @@ test('reservation routes require admin and validate booking inputs', async (t) =
     assert.equal((await post({ name: '', email: 'bad', screeningId: 1, seats: [] })).status, 400);
     const response = await post({ name: ' Guest ', email: 'guest@example.com', screeningId: 1, seats: [1] });
     assert.equal(response.status, 201);
-    assert.deepEqual(received, { name: 'Guest', email: 'guest@example.com', phone: null, userId: null, screeningId: 1, seats: [1] });
+    assert.deepEqual(received, { name: 'Guest', email: 'guest@example.com', phone: null, userId: null, screeningId: 1, seats: [1], advanceReservation: false });
+    assert.equal((await post({ name: 'Guest', email: 'guest@example.com', screeningId: 1, seats: [1], advanceReservation: true })).status, 400);
+    assert.equal((await post({ name: 'Customer', email: 'customer@example.com', userId: 2, screeningId: 1, seats: [1], advanceReservation: true })).status, 201);
+    assert.equal(received.advanceReservation, true);
 });
 
 test('mark paid requires admin access and validates reservations and amounts', async (t) => {
