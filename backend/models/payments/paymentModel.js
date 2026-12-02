@@ -43,6 +43,13 @@ async function expireStaleBookings(connection, screeningId) {
         [screeningId]
     );
     await connection.execute(
+        `UPDATE ticket_bookings b JOIN screenings s ON s.id = b.screening_id
+         SET b.status = 'expired'
+         WHERE b.screening_id = ? AND b.advance_reservation = TRUE AND b.status = 'unpaid'
+           AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)`,
+        [screeningId]
+    );
+    await connection.execute(
         `DELETE r FROM reservations r
          JOIN ticket_bookings b ON b.id = r.booking_id
          WHERE b.screening_id = ?

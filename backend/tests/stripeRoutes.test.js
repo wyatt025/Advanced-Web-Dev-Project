@@ -163,6 +163,9 @@ test('creates a temporary database hold under a screening lock before checkout',
     assert.equal(screeningLock.sql.includes('JOIN'), false);
     assert.equal(screeningDetails.sql.includes('FOR UPDATE'), false);
     assert.equal(takenSeats.sql.includes('FOR UPDATE'), false);
+    const expireReservations = modelCalls.findIndex((call) => call.sql?.includes("b.advance_reservation = TRUE AND b.status = 'unpaid'"));
+    const checkSeats = modelCalls.findIndex((call) => call.sql?.includes('SELECT seatNumber FROM reservations'));
+    assert.ok(expireReservations >= 0 && expireReservations < checkSeats);
     const bookingInsert = modelCalls.find((call) => call.sql?.includes('INSERT INTO ticket_bookings'));
     assert.equal(bookingInsert.params[2], 23);
     assert.equal(bookingInsert.params[4], 2500);

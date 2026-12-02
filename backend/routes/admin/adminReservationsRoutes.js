@@ -28,11 +28,13 @@ router.get('/users', async (req, res) => {
     catch (error) { return handleError(res, error); }
 });
 router.post('/', async (req, res) => {
-    const { name, email, phone, userId, screeningId, seats } = req.body || {};
+    const { name, email, phone, userId, screeningId, seats, advanceReservation = false } = req.body || {};
     const normalizedEmail = emailAddress(email);
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 255 || !normalizedEmail ||
         (phone != null && (typeof phone !== 'string' || phone.trim().length > 50)) ||
+        typeof advanceReservation !== 'boolean' ||
         (userId != null && (!Number.isSafeInteger(userId) || userId < 1)) ||
+        (advanceReservation && !userId) ||
         !Number.isSafeInteger(screeningId) || screeningId < 1 ||
         !Array.isArray(seats) || !seats.length || seats.length > 500) {
         return res.status(400).json({ error: 'Enter valid customer details, a screening, and at least one seat.' });
@@ -40,7 +42,7 @@ router.post('/', async (req, res) => {
     try {
         return res.status(201).json(await model.create({
             name: name.trim(), email: normalizedEmail, phone: phone?.trim() || null,
-            userId: userId || null, screeningId, seats,
+            userId: userId || null, screeningId, seats, advanceReservation,
         }));
     } catch (error) { return handleError(res, error); }
 });
