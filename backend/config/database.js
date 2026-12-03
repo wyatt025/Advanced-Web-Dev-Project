@@ -11,7 +11,12 @@ const poolConfig = {
 const pools = {
   public: mysql.createPool({ ...poolConfig, user: 'app_public', password: process.env.APP_PUBLIC_PASS}),
   registered: mysql.createPool({ ...poolConfig, user: 'app_registered', password: process.env.APP_REGISTERED_PASS}),
-  employee: mysql.createPool({ ...poolConfig, user: 'app_employee', password: process.env.APP_EMPLOYEE_PASS}),
+  employee: mysql.createPool({
+    ...poolConfig,
+    user: 'app_employee',
+    password: process.env.APP_EMPLOYEE_PASS,
+    allowPublicKeyRetrieval: true,
+  }),
   admin: mysql.createPool({ ...poolConfig, user: 'app_admin', password: process.env.APP_ADMIN_PASS}),
   auth: mysql.createPool({ ...poolConfig, user: 'app_auth', password: process.env.APP_AUTH_PASS}),
 };

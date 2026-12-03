@@ -38,3 +38,6 @@ ticket lookup, and basic customer lookup; it does not expose admin functions.
 Apply `db/migrations/20261203_employee_tools.sql` to an existing database after
 the checkout, booking-receipt, admin-reservation, in-person payment, and
 advance-reservation migrations.
+The employee pool allows MySQL RSA public-key retrieval for authentication;
+use this only when `DB_HOST` points to Rahti's private database service. For a
+database reached over an untrusted network, configure verified TLS instead.
