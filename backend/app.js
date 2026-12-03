@@ -3,6 +3,7 @@ const app = express();
 const cookieParser = require('cookie-parser');
 const { checkOrigin } = require('./middleware/checkOrigin');
 const { adminRouter } = require('./routes/admin/adminRouter');
+const employeeRouter = require('./routes/employee/employeeRoutes');
 const userRouter = require('./routes/user/userRouter');
 const authRouter = require('./routes/auth/authRoutes');
 const stripeRouter = require('./routes/payments/stripeRoutes');
@@ -15,6 +16,7 @@ app.use(express.json());
 app.use(checkOrigin);
 app.use('/auth', authRouter);
 app.use('/admin', adminRouter);
+app.use('/employee', employeeRouter);
 app.use('/user', userRouter);
 
 

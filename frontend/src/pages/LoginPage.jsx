@@ -45,7 +45,7 @@ function LoginPage({ onSessionChange }) {
         throw new Error('Authentication succeeded, but the session could not be established.')
       }
       onSessionChange(session);
-      navigate(session.role === 'admin' ? '/admin' : '/')
+      navigate(session.role === 'admin' ? '/admin' : session.role === 'employee' ? '/employee' : '/')
     } catch (error) {
       setStatus(error.message || 'Login failed. Please try again.')
     } finally {

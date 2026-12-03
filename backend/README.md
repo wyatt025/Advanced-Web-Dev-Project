@@ -11,8 +11,8 @@
   corresponding models are separated under `models/user/`.
 - `routes/auth/authRoutes.js` groups the login, registration, logout, and
   authenticated account endpoints under `/auth`.
-- Payment and unfinished employee routes and models have their own subfolders
-  within their respective layers.
+- Payment and employee routes and models have their own subfolders within
+  their respective layers.
 - `controllers/auth/` contains the login and registration route handlers.
 - `config/database.js` provides database pools, and `middleware/` contains
   shared request authentication and origin checks.
@@ -29,8 +29,12 @@ Admins can mark unpaid bookings and standalone seats as paid in person.
 The current movie price and seat count determine the recorded total, and the
 confirmed total is checked again when saving. Active online checkouts cannot
 be marked paid this way. Apply `db/migrations/20261201_in_person_payments.sql`
-to existing databases before using this feature; employee access is not yet
-enabled. This records a payment but does not process one or notify customers.
+to existing databases before using this feature. This records a payment but
+does not process one or notify customers.
 
-The employee routes and model are unfinished and are not mounted by `app.js`.
-Account management for all roles uses the admin users routes.
+The employee desk is mounted at `/employee` and uses the dedicated
+`app_employee` database pool. It supports reservation creation and management,
+ticket lookup, and basic customer lookup; it does not expose admin functions.
+Apply `db/migrations/20261203_employee_tools.sql` to an existing database after
+the checkout, booking-receipt, admin-reservation, in-person payment, and
+advance-reservation migrations.

@@ -3,7 +3,16 @@ import { searchReservationUsers, createAdminReservation, getAdminScreenings, get
 import { formatScreeningDate } from '../../utils/screeningDates.js'
 import SeatPicker from './SeatPicker.jsx'
 
-export default function ReservationForm({ requestConfirmation, onCancel, onSaved, advanceReservation = false }) {
+const adminReservationApi = {
+  searchUsers: searchReservationUsers,
+  createReservation: createAdminReservation,
+  getScreenings: getAdminScreenings,
+  getScreening: getAdminScreening,
+}
+
+export default function ReservationForm({
+  requestConfirmation, onCancel, onSaved, advanceReservation = false, api = adminReservationApi,
+}) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -24,17 +33,17 @@ export default function ReservationForm({ requestConfirmation, onCancel, onSaved
 
   useEffect(() => {
     let active = true
-    getAdminScreenings().then((items) => {
+    api.getScreenings().then((items) => {
       if (!Array.isArray(items)) throw new Error('Invalid screening list.')
       if (active) setScreenings(items.filter((item) => new Date(item.date).getTime() > Date.now() + (advanceReservation ? 2 * 60 * 60 * 1000 : 0)))
     }).catch((loadError) => { if (active) setError(loadError.message) })
       .finally(() => { if (active) setLoadingScreenings(false) })
     return () => { active = false }
-  }, [advanceReservation])
+  }, [advanceReservation, api])
 
   async function findUsers() {
     setError(''); setBusy(true); setUsers([]); setSearchedUsers(false)
-    try { setUsers(await searchReservationUsers(userQuery)); setSearchedUsers(true) }
+    try { setUsers(await api.searchUsers(userQuery)); setSearchedUsers(true) }
     catch (searchError) { setError(searchError.message) }
     finally { setBusy(false) }
   }
@@ -42,7 +51,7 @@ export default function ReservationForm({ requestConfirmation, onCancel, onSaved
     setScreening(null); setSeats([]); setError('')
     if (!id) return
     setBusy(true)
-    try { setScreening(await getAdminScreening(id)) }
+    try { setScreening(await api.getScreening(id)) }
     catch (loadError) { setError(loadError.message) }
     finally { setBusy(false) }
   }
@@ -58,12 +67,12 @@ export default function ReservationForm({ requestConfirmation, onCancel, onSaved
       onConfirm: async () => {
         setBusy(true); setError('')
         try {
-          await createAdminReservation({ name, email, phone, userId, screeningId: screening.id, seats, advanceReservation })
+          await api.createReservation({ name, email, phone, userId, screeningId: screening.id, seats, advanceReservation })
           onSaved()
         } catch (saveError) {
           setError(saveError.message)
           if (screening) {
-            try { setScreening(await getAdminScreening(screening.id)); setSeats([]) }
+            try { setScreening(await api.getScreening(screening.id)); setSeats([]) }
             catch (refreshError) { setError(`${saveError.message} Could not refresh seats: ${refreshError.message}`) }
           }
         } finally { setBusy(false) }

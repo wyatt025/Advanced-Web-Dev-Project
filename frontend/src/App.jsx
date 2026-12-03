@@ -6,6 +6,7 @@ import AdminSidebar from './admin/AdminSidebar.jsx'
 import BottomBar from './components/BottomBar.jsx'
 import AdminRoute from './admin/AdminRoute.jsx'
 import UserRoute from './components/UserRoute.jsx'
+import EmployeeRoute from './components/EmployeeRoute.jsx'
 import { Route, Routes } from 'react-router-dom'
 import AboutPage from './pages/AboutPage.jsx'
 import HomePage from './pages/HomePage.jsx'
@@ -87,6 +88,13 @@ function App() {
             <Route path="/login" element={<LoginPage onSessionChange={updateSession} />} />
             <Route path="/admin/*" element={
               <AdminRoute
+                session={session}
+                sessionLoading={sessionLoading}
+                sessionError={sessionError}
+              />
+            } />
+            <Route path="/employee" element={
+              <EmployeeRoute
                 session={session}
                 sessionLoading={sessionLoading}
                 sessionError={sessionError}

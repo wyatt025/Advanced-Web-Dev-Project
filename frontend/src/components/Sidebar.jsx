@@ -29,7 +29,7 @@ function Sidebar({ session, sessionLoading, sessionError, onSessionChange }) {
         <img src={rioLogo} alt="Rio - Oulu Tampere" />
       </Link>
 
-      <div className="site-sidebar__search" role="search">
+      {session?.role !== 'employee' && <div className="site-sidebar__search" role="search">
         <label className="site-sidebar__search-label" htmlFor="movie-search">
           Search movies
         </label>
@@ -50,7 +50,7 @@ function Sidebar({ session, sessionLoading, sessionError, onSessionChange }) {
             <path d="m16 16 4.5 4.5" />
           </svg>
         </button>
-      </div>
+      </div>}
 
       <nav className="site-sidebar__nav" aria-label="Main navigation">
         
@@ -64,15 +64,25 @@ function Sidebar({ session, sessionLoading, sessionError, onSessionChange }) {
             <span>Admin Console</span>
           </NavLink>
         )}
-        <NavLink
+        {!sessionLoading && !sessionError && session?.role === 'employee' && (
+          <NavLink
+            className={({ isActive }) =>
+              `site-sidebar__link${isActive ? ' is-active' : ''}`
+            }
+            to="/employee"
+          >
+            <span>Employee Desk</span>
+          </NavLink>
+        )}
+        {session?.role !== 'employee' && <NavLink
           className={({ isActive }) =>
             `site-sidebar__link${isActive ? ' is-active' : ''}`
           }
           to="/about"
         >
           <span>About Us</span>
-        </NavLink>
-        {!sessionLoading && !sessionError && session && (
+        </NavLink>}
+        {!sessionLoading && !sessionError && session && session.role !== 'employee' && (
         <NavLink
           className={({ isActive }) =>
             `site-sidebar__link${isActive ? ' is-active' : ''}`

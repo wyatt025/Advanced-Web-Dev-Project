@@ -77,6 +77,19 @@ subject to these customer limits.
 Pending-payment checkout bookings cannot be deleted from the admin interface.
 Deleting a paid booking does not issue a refund or notify the customer.
 
+# Employee desk
+
+For existing databases, apply `migrations/20261203_employee_tools.sql` after
+the checkout, booking-receipt, admin-reservation, in-person-payment, and
+advance-reservation migrations. It grants the employee role only the booking
+columns needed to create reservations and record in-person payments; it does
+not grant employee access to admin data.
+Configure `APP_EMPLOYEE_PASS` in the backend deployment for the existing
+`app_employee` database account. Employee accounts are created by an admin.
+The employee desk supports reservation lookup/creation, in-person payment,
+cancellation of unpaid reservations, ticket lookup, and basic customer
+information lookup.
+
 # Admin locations
 
 Location management uses the existing `role_admin` cinema and auditorium

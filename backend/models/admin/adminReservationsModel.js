@@ -10,8 +10,8 @@ function conflict(message) {
 }
 
 module.exports = {
-    async list() {
-        const [rows] = await pools.admin.execute(
+    async list(dbPool = pools.admin) {
+        const [rows] = await dbPool.execute(
             `SELECT b.id, 'booking' AS kind,
                 IF(b.advance_reservation AND b.status = 'unpaid' AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR), 'expired', b.status) AS status,
                 b.advance_reservation AS advanceReservation, b.reserved_seats AS reservedSeats,
@@ -54,16 +54,16 @@ module.exports = {
         }
         return [...bookings.values()].map(({ usesSavedSeats, ...booking }) => booking);
     },
-    async searchUsers(query) {
-        const [rows] = await pools.admin.execute(
+    async searchUsers(query, dbPool = pools.admin) {
+        const [rows] = await dbPool.execute(
             `SELECT id, username AS name, email, phone FROM users
              WHERE role = 'user' AND (LOCATE(?, username) > 0 OR LOCATE(?, email) > 0)
              ORDER BY username, id LIMIT 20`, [query, query]
         );
         return rows;
     },
-    async create(input) {
-        return transaction(pools.admin, 'Reservation', async (connection) => {
+    async create(input, dbPool = pools.admin) {
+        return transaction(dbPool, 'Reservation', async (connection) => {
             const [screenings] = await connection.execute(
                 `SELECT s.id, s.auditorium_id AS auditoriumId, a.maxSeats AS seatCapacity,
                         a.accessibleSeats AS accessibleSeatCount
@@ -128,8 +128,8 @@ module.exports = {
             throw error;
         });
     },
-    async markPaid(kind, id, expectedAmountCents) {
-        return transaction(pools.admin, 'Reservation', async (connection) => {
+    async markPaid(kind, id, expectedAmountCents, dbPool = pools.admin) {
+        return transaction(dbPool, 'Reservation', async (connection) => {
             const [rows] = kind === 'booking'
                 ? await connection.execute(`SELECT b.status, b.screening_id AS screeningId,
                     (b.advance_reservation AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS deadlinePassed
@@ -181,8 +181,8 @@ module.exports = {
             return { totalAmountCents };
         });
     },
-    async delete(kind, id, expectedStatus) {
-        return transaction(pools.admin, 'Reservation', async (connection) => {
+    async delete(kind, id, expectedStatus, dbPool = pools.admin) {
+        return transaction(dbPool, 'Reservation', async (connection) => {
             if (kind === 'booking') {
                 const [rows] = await connection.execute(`SELECT IF(b.advance_reservation AND b.status = 'unpaid'
                     AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR), 'expired', b.status) AS status
