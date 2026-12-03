@@ -1,32 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { startCheckout } from '../api/paymentApi.js'
+import { createReservation } from '../api/reservationApi.js'
 import { getMovie } from '../api/moviesApi.js'
 import BuyTickets from './BuyTickets.jsx'
-import { hasAvailableRegularSeat, regularSeats } from '../utils/screeningAvailability.js'
+import { hasAvailableRegularSeat, regularSeats, MAX_CUSTOMER_SEATS, toggleCustomerSeat, leavesSeatGap } from '../utils/screeningAvailability.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import './TicketPage.css'
 
 const seatsPerRow = 10
-
-function leavesSeatGap(seats) {
-  const positions = seats
-    .map((seat) => {
-      const seatIndex = seat > 13 ? seat - 1 : seat
-      return {
-        row: Math.floor((seatIndex - 1) / seatsPerRow),
-        column: (seatIndex - 1) % seatsPerRow,
-      }
-    })
-    .sort((first, second) => first.row - second.row || first.column - second.column)
-
-  return positions.some(
-    (position, index) =>
-      index > 0 &&
-      position.row === positions[index - 1].row &&
-      position.column > positions[index - 1].column + 1,
-  )
-}
 
 function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) {
   const { movieId } = useParams()
@@ -36,15 +18,14 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   const [email, setEmail] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
   const [isCheckingOut, setIsCheckingOut] = useState(false)
+  const [reservationCreatedFor, setReservationCreatedFor] = useState(null)
+  const [gapWarning, setGapWarning] = useState(false)
   const currentBooking = booking?.key === requestKey
     ? booking
     : { cinemaId: '', screeningId: '', seats: [] }
   const selectedCinemaId = currentBooking.cinemaId
   const selectedScreeningId = currentBooking.screeningId
   const selectedSeats = currentBooking.seats
-  const seatGapMessage = leavesSeatGap(selectedSeats)
-    ? 'To avoid inconvenience, please do not leave a gap inbetween selected seats.'
-    : ''
   const movie = movieResult?.key === requestKey ? movieResult.movie : null
   useEffect(() => {
     const controller = new AbortController()
@@ -111,9 +92,14 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
 
   function toggleSeat(seat) {
     if (!selectedScreening || selectedScreening.takenSeats.includes(seat)) return
-    const nextSeats = selectedSeats.includes(seat)
-      ? selectedSeats.filter((selectedSeat) => selectedSeat !== seat)
-      : [...selectedSeats, seat].sort((first, second) => first - second)
+    const nextSeats = toggleCustomerSeat(selectedSeats, seat)
+    if (!nextSeats) {
+      setCheckoutError(`You can select up to ${MAX_CUSTOMER_SEATS} seats per checkout or reservation.`)
+      return
+    }
+    setCheckoutError('')
+    if (!leavesSeatGap(selectedSeats) && leavesSeatGap(nextSeats)) setGapWarning(true)
+    if (!leavesSeatGap(nextSeats)) setGapWarning(false)
 
     setBooking({
       key: requestKey,
@@ -147,7 +133,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
       } else {
         setCheckoutError(error.message || 'Could not start checkout.')
       }
-      if (error.status === 409) {
+      if (error.status === 409 && error.code !== 'ACTIVE_CUSTOMER_BOOKING') {
         setBooking({
           key: requestKey,
           cinemaId: selectedCinemaId,
@@ -166,8 +152,48 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
     }
   }
 
+  async function handleReserve() {
+    if (!selectedScreening || !selectedSeats.length) return
+    setCheckoutError('')
+    setIsCheckingOut(true)
+    try {
+      await createReservation(Number(selectedScreening.id), selectedSeats)
+      setReservationCreatedFor(requestKey)
+    } catch (error) {
+      if (error.status === 401) {
+        onSessionChange(null)
+        setCheckoutError('Your session expired. Sign in again to reserve seats.')
+      } else {
+        setCheckoutError(error.message || 'Could not reserve seats.')
+      }
+      if (error.status === 409 && error.code !== 'ACTIVE_CUSTOMER_BOOKING') {
+        try {
+          const latestMovie = await getMovie(movieId)
+          setMovieResult({ key: requestKey, movie: latestMovie })
+          setBooking({ key: requestKey, cinemaId: selectedCinemaId, screeningId: selectedScreeningId, seats: [] })
+        } catch (refreshError) {
+          setCheckoutError(`${error.message} Could not refresh seat availability: ${refreshError.message}`)
+        }
+      }
+    } finally {
+      setIsCheckingOut(false)
+    }
+  }
+
+  if (reservationCreatedFor === requestKey) {
+    return <main className="ticket-page">
+      <h1>Reservation created</h1>
+      <p>Your seats are held until two hours before the screening. Pay at the cinema before the deadline.</p>
+      <Link to="/user">View my reservations</Link>
+    </main>
+  }
+
   return (
     <main className="ticket-page">
+      {gapWarning && leavesSeatGap(selectedSeats) && <aside className="ticket-gap-notice" aria-label="Seat selection request">
+        <p role="status">To avoid inconvenience, please do not leave a gap between selected seats.</p>
+        <button type="button" onClick={() => setGapWarning(false)}>Okay</button>
+      </aside>}
       <Link
         className="ticket-page__back"
         to={`/movies/${movie.id}`}
@@ -323,12 +349,8 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
               : 'Choose a screening time'}
             {selectedSeats.length ? ` · ${selectedSeats.join(', ')}` : ''}
           </span>
-          {seatGapMessage && (
-            <span className="ticket-seat-warning" role="status">
-              {seatGapMessage}
-            </span>
-          )}
           <span>Seats are held for a limited time after you continue to checkout.</span>
+          <span>Maximum {MAX_CUSTOMER_SEATS} seats per checkout or reservation.</span>
         </div>
         <BuyTickets
           screening={selectedScreening}
@@ -343,6 +365,12 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
           isCheckingOut={isCheckingOut}
           error={checkoutError}
         />
+        {session && !sessionLoading && !sessionError && <div>
+          <button type="button" className="ticket-summary__continue"
+            disabled={!selectedScreening || !selectedSeats.length || isCheckingOut}
+            onClick={handleReserve}>Reserve without paying</button>
+          <p>Reservations must be paid before two hours prior to the screening.</p>
+        </div>}
       </footer>
     </main>
   )

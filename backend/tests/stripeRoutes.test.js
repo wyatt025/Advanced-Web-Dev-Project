@@ -53,8 +53,10 @@ const signatureStripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const checkoutCalls = [];
 const pendingBookings = [];
 const processedEvents = [];
+let checkoutError;
 const paymentModel = {
     async createPendingBooking(booking) {
+        if (checkoutError) throw checkoutError;
         pendingBookings.push(booking);
         return {
             id: booking.id,
@@ -129,6 +131,8 @@ test('validates seat layout, checkout email, and integer Stripe prices', () => {
 test('creates a temporary database hold under a screening lock before checkout', async () => {
     modelCalls.length = 0;
     modelQueryHandler = async (sql) => {
+        if (sql.startsWith('SELECT id FROM users')) return [[{ id: 23 }]];
+        if (sql.startsWith('SELECT id FROM ticket_bookings')) return [[]];
         if (sql.startsWith('SELECT id FROM screenings')) return [[{ id: 8 }]];
         if (sql.includes('SELECT s.id, s.auditorium_id')) {
             return [[{
@@ -174,6 +178,29 @@ test('creates a temporary database hold under a screening lock before checkout',
     assert.equal(reservationInserts[0].params[2], 23);
     assert.ok(modelCalls.includes('commit'));
     assert.ok(modelCalls.includes('release'));
+    assert.equal(modelCalls.some((call) => call.sql?.startsWith('SELECT b.id FROM ticket_bookings')), false);
+});
+
+test('customer checkouts limit seats and block an active checkout across screenings', async () => {
+    assert.throws(() => paymentModelDb.createPendingBooking({
+        id: 'id', screeningId: 8, seatIds: [1, 2, 3, 4, 5, 6, 7], email: 'guest@example.com',
+    }), { code: 'INVALID_SEATS' });
+    modelCalls.length = 0;
+    modelQueryHandler = async (sql) => {
+        if (sql.startsWith('SELECT id FROM users')) return [[{ id: 23 }]];
+        if (sql.startsWith('SELECT id FROM ticket_bookings')) return [[{ id: 'existing' }]];
+        return [{ affectedRows: 1 }];
+    };
+    await assert.rejects(paymentModelDb.createPendingBooking({
+        id: 'id', screeningId: 8, seatIds: [1], userId: 23, email: 'user@example.com',
+    }), { code: 'ACTIVE_CUSTOMER_BOOKING' });
+    const userLock = modelCalls.findIndex((call) => call.sql?.startsWith('SELECT id FROM users'));
+    const check = modelCalls.findIndex((call) => call.sql?.startsWith('SELECT id FROM ticket_bookings'));
+    assert.ok(userLock < check);
+    assert.ok(modelCalls[userLock].sql.includes('FOR UPDATE'));
+    assert.ok(!modelCalls[check].sql.includes('screening_id'));
+    assert.equal(modelCalls.some((call) => call.sql?.startsWith('INSERT INTO ticket_bookings')), false);
+    assert.ok(modelCalls.includes('rollback'));
 });
 
 test('rolls back a booking when a requested seat is already reserved', async () => {
@@ -296,6 +323,13 @@ test('starts checkout from a real screening id and persists the generated sessio
     });
 
     assert.equal(invalid.status, 400);
+    const overLimit = await fetch(`${base}/checkout-sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: process.env.FRONTEND_ORIGIN },
+        body: JSON.stringify({ screeningId: 8, seatIds: [1, 2, 3, 4, 5, 6, 7], email: 'buyer@example.com' }),
+    });
+    assert.equal(overLimit.status, 400);
+    assert.ok((await overLimit.json()).error.includes('6'));
 
     const checkout = await fetch(`${base}/checkout-sessions`, {
         method: 'POST',
@@ -346,6 +380,24 @@ test('starts checkout from a real screening id and persists the generated sessio
         body: JSON.stringify({ value: 42 }),
     });
     assert.deepEqual(await other.json(), { value: 42 });
+    const sixSeats = await fetch(`${base}/checkout-sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: process.env.FRONTEND_ORIGIN },
+        body: JSON.stringify({ screeningId: 8, seatIds: [1, 2, 3, 4, 5, 6], email: 'buyer@example.com' }),
+    });
+    assert.equal(sixSeats.status, 201);
+    assert.equal(pendingBookings[pendingBookings.length - 1].seatIds.length, 6);
+    checkoutError = Object.assign(new Error('Complete your current checkout.'), { code: 'ACTIVE_CUSTOMER_BOOKING' });
+    t.after(() => { checkoutError = null; });
+    const active = await fetch(`${base}/checkout-sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: process.env.FRONTEND_ORIGIN,
+            Cookie: `authToken=${jwt.sign({ id: 23 }, process.env.JWT_SECRET)}` },
+        body: JSON.stringify({ screeningId: 8, seatIds: [1] }),
+    });
+    assert.equal(active.status, 409);
+    assert.deepEqual(await active.json(), { error: 'Complete your current checkout.', code: 'ACTIVE_CUSTOMER_BOOKING' });
+    checkoutError = null;
 });
 
 test('expired cookies allow explicit guest checkout and are cleared without silently linking accounts', async (t) => {

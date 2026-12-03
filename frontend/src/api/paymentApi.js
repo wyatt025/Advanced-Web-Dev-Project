@@ -11,6 +11,7 @@ export async function startCheckout(payload) {
   if (!res.ok) {
     const error = new Error(data?.error || 'Could not start checkout.');
     error.status = res.status;
+    error.code = data?.code;
     throw error;
   }
   if (typeof data?.url !== 'string' || !data.url) {

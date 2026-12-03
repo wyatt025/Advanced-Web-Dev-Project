@@ -1,5 +1,6 @@
 const HOLD_SECONDS = 31 * 60;
 const HOLD_GRACE_SECONDS = 2 * 60;
+const MAX_CUSTOMER_SEATS = 6;
 
 function paymentError(code, message) {
     const error = new Error(message);
@@ -40,6 +41,12 @@ function normalizeSeatIds(seatIds, seatCapacity, accessibleSeatCount) {
     return [...seatIds].sort((first, second) => first - second);
 }
 
+function validateCustomerSeatCount(seatIds) {
+    if (!Array.isArray(seatIds) || seatIds.length === 0 || seatIds.length > MAX_CUSTOMER_SEATS) {
+        throw paymentError('INVALID_SEATS', `Choose between 1 and ${MAX_CUSTOMER_SEATS} seats.`);
+    }
+}
+
 function priceToCents(value) {
     const text = String(value ?? '').trim();
     const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text);
@@ -57,7 +64,9 @@ function priceToCents(value) {
 module.exports = {
     HOLD_SECONDS,
     HOLD_GRACE_SECONDS,
+    MAX_CUSTOMER_SEATS,
     normalizeSeatIds,
     priceToCents,
     regularSeatNumbers,
+    validateCustomerSeatCount,
 };
