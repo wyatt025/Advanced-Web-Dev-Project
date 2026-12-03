@@ -1,0 +1,88 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const jwt = require('jsonwebtoken');
+
+process.env.JWT_SECRET = 'test-secret';
+const dbPath = require.resolve('../config/database');
+require.cache[dbPath] = {
+    id: dbPath, filename: dbPath, loaded: true,
+    exports: {
+        auth: {
+            execute: async (_, [id]) => [[{
+                id,
+                role: id === 1 ? 'employee' : id === 2 ? 'user' : 'admin',
+            }]],
+        },
+    },
+};
+
+const calls = [];
+const employeeModelPath = require.resolve('../models/employee/employeeModel');
+require.cache[employeeModelPath] = {
+    id: employeeModelPath, filename: employeeModelPath, loaded: true,
+    exports: {
+        listReservations: async () => [{ id: 'booking' }],
+        createReservation: async (input) => { calls.push(input); return { id: 'new-booking' }; },
+        searchTickets: async (query) => [{ id: query }],
+        searchUsers: async (query) => [{ id: 8, name: query }],
+        getUserInfo: async (id) => id === 8 ? { id, username: 'customer' } : null,
+        listScreenings: async () => [{ id: 4 }],
+        getScreening: async (id) => id === 4 ? { id, takenSeats: [] } : null,
+        markPaid: async (kind, id, amount) => ({ kind, id, totalAmountCents: amount }),
+        cancel: async (kind, id) => kind === 'booking' && id !== '12345678-1234-1234-1234-123456789abc',
+    },
+};
+
+const employeeRouter = require('../routes/employee/employeeRoutes');
+const app = express();
+app.use(express.json());
+app.use(cookieParser());
+app.use('/employee', employeeRouter);
+
+test('employee routes are restricted to employee accounts', async (t) => {
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const base = `http://127.0.0.1:${server.address().port}/employee`;
+    const cookie = (id) => `authToken=${jwt.sign({ id }, process.env.JWT_SECRET)}`;
+    assert.equal((await fetch(`${base}/reservations`)).status, 401);
+    assert.equal((await fetch(`${base}/reservations`, { headers: { Cookie: cookie(2) } })).status, 403);
+    assert.deepEqual(await (await fetch(`${base}/reservations`, { headers: { Cookie: cookie(1) } })).json(), [{ id: 'booking' }]);
+});
+
+test('employee routes validate and handle reservation, ticket, and customer operations', async (t) => {
+    calls.length = 0;
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const base = `http://127.0.0.1:${server.address().port}/employee`;
+    const headers = {
+        Cookie: `authToken=${jwt.sign({ id: 1 }, process.env.JWT_SECRET)}`,
+        'Content-Type': 'application/json',
+    };
+    const post = (body) => fetch(`${base}/reservations`, { method: 'POST', headers, body: JSON.stringify(body) });
+    assert.equal((await post({ name: 'Guest', email: 'bad', screeningId: 2, seats: [1] })).status, 400);
+    const created = await post({ name: ' Guest ', email: 'guest@example.com', screeningId: 2, seats: [1] });
+    assert.equal(created.status, 201);
+    assert.deepEqual(calls[0], {
+        name: 'Guest', email: 'guest@example.com', phone: null, userId: null,
+        screeningId: 2, seats: [1], advanceReservation: false,
+    });
+
+    assert.equal((await fetch(`${base}/tickets?q=x`, { headers })).status, 400);
+    assert.deepEqual(await (await fetch(`${base}/tickets?q=abc`, { headers })).json(), [{ id: 'abc' }]);
+    assert.deepEqual(await (await fetch(`${base}/users?q=ma`, { headers })).json(), [{ id: 8, name: 'ma' }]);
+    assert.equal((await fetch(`${base}/users/8`, { headers })).status, 200);
+    assert.equal((await fetch(`${base}/screenings/4`, { headers })).status, 200);
+    assert.equal((await fetch(`${base}/reservations/booking/12345678-1234-1234-1234-123456789abc`, {
+        method: 'DELETE', headers,
+    })).status, 404);
+    const paid = await fetch(`${base}/reservations/booking/12345678-1234-1234-1234-123456789abc/paid`, {
+        method: 'PATCH', headers, body: JSON.stringify({ expectedAmountCents: 1500 }),
+    });
+    assert.deepEqual(await paid.json(), {
+        kind: 'booking', id: '12345678-1234-1234-1234-123456789abc', totalAmountCents: 1500,
+    });
+});

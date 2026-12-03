@@ -26,7 +26,7 @@ const employeeModel = {
     },
     async getUserInfo(userId) {
         const [rows] = await pools.employee.execute(
-            `SELECT id, username, name, email, phone, created_at AS createdAt
+            `SELECT id, username, email, phone, created_at AS createdAt
              FROM users WHERE id = ? AND role = 'user'`,
             [userId]
         );
