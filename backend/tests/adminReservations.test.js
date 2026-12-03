@@ -57,6 +57,12 @@ test('creates an unpaid booking and its seats under a screening lock', async () 
     assert.ok(calls.includes('release'));
 });
 
+test('admin-created bookings are not restricted to six seats', async () => {
+    await model.create({ ...input, seats: [1, 2, 3, 4, 5, 6, 7] });
+    assert.equal(calls.filter((call) => call.sql?.startsWith('INSERT INTO reservations')).length, 7);
+    assert.ok(calls.includes('commit'));
+});
+
 test('rolls back when a seat is taken or invalid', async () => {
     taken = true;
     await assert.rejects(model.create(input), { code: 'RESERVATION_CONFLICT' });

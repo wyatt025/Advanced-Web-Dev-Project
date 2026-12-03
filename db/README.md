@@ -62,8 +62,18 @@ Admins can create advance reservations for registered customers until two hours
 before the screening and record an in-person payment before that deadline.
 Unpaid seats become available at the deadline; the reservation and its original
 seat numbers remain in the admin history. Moving a screening also moves active
-reservation deadlines; reservations already expired are not revived. The
-customer self-service reservation and online payment flows are not yet available.
+reservation deadlines; reservations already expired are not revived. Signed-in
+customers can also create reservations, view their own reservation history,
+and cancel an active unpaid reservation. Online payment for an existing
+reservation is not yet available; customers can pay at the cinema.
+Customers may select up to six seats per checkout or advance reservation.
+Each signed-in account can have one active checkout and one active unpaid
+advance reservation across all screenings; an unpaid reservation does not
+prevent a ticket checkout, but an active checkout prevents starting another
+checkout or reservation. A checkout that expires without payment no longer
+blocks a new transaction. Guest checkout has the six-seat limit but does not
+yet limit the number of simultaneous checkouts. Admin-created bookings are not
+subject to these customer limits.
 Pending-payment checkout bookings cannot be deleted from the admin interface.
 Deleting a paid booking does not issue a refund or notify the customer.
 

@@ -3,7 +3,7 @@ const express = require('express');
 const Stripe = require('stripe');
 const { checkOrigin } = require('../../middleware/checkOrigin');
 const { optionalAuthenticate } = require('../../middleware/authentication');
-const { HOLD_SECONDS } = require('../../helpers/payments/paymentSeats');
+const { HOLD_SECONDS, MAX_CUSTOMER_SEATS } = require('../../helpers/payments/paymentSeats');
 const { emailAddress } = require('../../helpers/validation/emailAddress');
 
 function createStripeRouter({
@@ -63,6 +63,9 @@ function createStripeRouter({
         if (!Number.isSafeInteger(screeningId) || screeningId < 1 ||
             !Array.isArray(seatIds) || seatIds.length === 0) {
             return res.status(400).json({ error: 'Choose seats and enter a valid email address.' });
+        }
+        if (seatIds.length > MAX_CUSTOMER_SEATS) {
+            return res.status(400).json({ error: `Choose no more than ${MAX_CUSTOMER_SEATS} seats per checkout.` });
         }
         const userId = req.user ? req.user.id : null;
         if (!userId && (req.body.expectsAuthenticatedSession === true ||
@@ -165,6 +168,12 @@ function createStripeRouter({
             }
             if (error.code === 'SEAT_UNAVAILABLE') {
                 return res.status(409).json({ error: error.message });
+            }
+            if (error.code === 'ACTIVE_CUSTOMER_BOOKING') {
+                return res.status(409).json({ error: error.message, code: error.code });
+            }
+            if (error.code === 'ACCOUNT_UNAVAILABLE') {
+                return res.status(401).json({ error: error.message });
             }
             if (error.code === 'INVALID_SEATS') {
                 return res.status(400).json({ error: error.message });

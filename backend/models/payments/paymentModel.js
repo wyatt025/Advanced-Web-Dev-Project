@@ -1,5 +1,6 @@
 const pools = require('../../config/database');
-const { HOLD_GRACE_SECONDS, normalizeSeatIds, priceToCents } = require('../../helpers/payments/paymentSeats');
+const { HOLD_GRACE_SECONDS, normalizeSeatIds, priceToCents, validateCustomerSeatCount } = require('../../helpers/payments/paymentSeats');
+const { checkCustomerBookingLimits } = require('../../helpers/payments/customerBookingLimits');
 
 async function transaction(work) {
     const connection = await pools.auth.getConnection();
@@ -65,7 +66,9 @@ function formatUtcDateTime(epochSeconds) {
 
 const paymentModel = {
     createPendingBooking({ id, screeningId, seatIds, userId = null, email, checkoutExpiresAt }) {
+        validateCustomerSeatCount(seatIds);
         return transaction(async (connection) => {
+            if (userId) await checkCustomerBookingLimits(connection, userId, false);
             const [lockedScreenings] = await connection.execute(
                 `SELECT id FROM screenings
                  WHERE id = ? AND date > UTC_TIMESTAMP()

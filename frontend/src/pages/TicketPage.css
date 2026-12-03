@@ -261,10 +261,35 @@
   background: #c62828;
 }
 
-.ticket-seat-warning {
-  margin-top: 4px;
-  color: #e8bb7e;
-  font-size: 11px;
+.ticket-gap-notice {
+  position: fixed;
+  z-index: 20;
+  right: 16px;
+  top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 14px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  color: #eee6d9;
+  background: #1b1815;
+  box-shadow: 0 4px 18px #0009;
+}
+
+.ticket-gap-notice p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.ticket-gap-notice button {
+  padding: 8px 12px;
+  border: 1px solid var(--gold);
+  border-radius: 5px;
+  color: #111;
+  background: var(--gold);
+  cursor: pointer;
 }
 
 .ticket-summary {
