@@ -131,6 +131,18 @@ CREATE TABLE IF NOT EXISTS `reservations` (
     REFERENCES `ticket_bookings`(`id`) ON DELETE CASCADE ON UPDATE NO ACTION
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS `employee_seat_blocks` (
+  `screening_id` INT NOT NULL,
+  `seatNumber` INT NOT NULL,
+  `created_by` INT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`screening_id`, `seatNumber`),
+  CONSTRAINT `fk_employee_seat_block_screening` FOREIGN KEY (`screening_id`)
+    REFERENCES `screenings`(`id`) ON DELETE CASCADE ON UPDATE NO ACTION,
+  CONSTRAINT `fk_employee_seat_block_user` FOREIGN KEY (`created_by`)
+    REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE NO ACTION
+) ENGINE=InnoDB;
+
 -- ============================================================
 -- VIEWS (public-facing, no user data exposed)
 -- ============================================================
@@ -153,7 +165,10 @@ LEFT JOIN screenings s ON s.id = r.screening_id
 WHERE r.booking_id IS NULL
    OR r.isPaid = TRUE
    OR (b.status = 'unpaid' AND (b.advance_reservation = FALSE OR s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)))
-   OR (b.status = 'pending_payment' AND b.hold_expires_at > UTC_TIMESTAMP());
+   OR (b.status = 'pending_payment' AND b.hold_expires_at > UTC_TIMESTAMP())
+UNION
+SELECT screening_id, seatNumber
+FROM employee_seat_blocks;
 
 -- ============================================================
 -- ROLES 
@@ -194,6 +209,7 @@ GRANT INSERT (id, screening_id, user_id, email, customer_name, customer_phone,
   ON riocinemadb.ticket_bookings TO 'role_employee';
 GRANT UPDATE (status, total_amount_cents, paid_at, in_person_paid_at)
   ON riocinemadb.ticket_bookings TO 'role_employee';
+GRANT SELECT, INSERT, DELETE ON riocinemadb.employee_seat_blocks TO 'role_employee';
 
 -- Admin: employee + manage movies/screenings/cinemas/auditoriums
 GRANT 'role_employee' TO 'role_admin';

@@ -1,6 +1,31 @@
 const pools = require('../../config/database');
 const reservationModel = require('../admin/adminReservationsModel');
 const { transaction } = require('../../helpers/database/transaction');
+const { regularSeatNumbers } = require('../../helpers/payments/paymentSeats');
+
+function reservationConflict(message) {
+    const error = new Error(message);
+    error.code = 'RESERVATION_CONFLICT';
+    return error;
+}
+
+async function lockScreening(connection, screeningId, seatNumber) {
+    const [rows] = await connection.execute(
+        `SELECT s.id, a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount
+         FROM screenings s
+         JOIN auditoriums a ON a.id = s.auditorium_id
+         JOIN cinemas c ON c.id = a.cinema_id
+         WHERE s.id = ? AND s.date > UTC_TIMESTAMP() AND a.isOpen = TRUE AND c.isOpen = TRUE
+         FOR UPDATE`,
+        [screeningId]
+    );
+    if (!rows.length) throw reservationConflict('That screening is no longer available.');
+    if (!regularSeatNumbers(rows[0].seatCapacity, rows[0].accessibleSeatCount).includes(seatNumber)) {
+        const error = new Error('That seat is not part of this screening bookable seating layout.');
+        error.code = 'INVALID_SEATS';
+        throw error;
+    }
+}
 
 const employeeModel = {
     listReservations() {
@@ -9,6 +34,14 @@ const employeeModel = {
     searchUsers(query) {
         return reservationModel.searchUsers(query, pools.employee);
     },
+    async listUsers() {
+        const [rows] = await pools.employee.execute(
+            `SELECT id, username, email, phone, created_at AS createdAt
+             FROM users WHERE role = 'user'
+             ORDER BY username, id`
+        );
+        return rows;
+    },
     createReservation(input) {
         return reservationModel.create(input, pools.employee);
     },
@@ -16,13 +49,17 @@ const employeeModel = {
         return reservationModel.markPaid(kind, id, expectedAmountCents, pools.employee);
     },
     async searchTickets(query) {
-        const tickets = await reservationModel.list(pools.employee);
+        const tickets = await this.listTickets();
         const needle = query.toLocaleLowerCase();
         return tickets.filter((ticket) => [
             ticket.id, ticket.email, ticket.customerName, ticket.customerPhone,
             ticket.title, ticket.cinema, ticket.auditorium,
             ticket.seats.join(' '),
         ].some((value) => String(value || '').toLocaleLowerCase().includes(needle)));
+    },
+    async listTickets() {
+        const reservations = await reservationModel.list(pools.employee);
+        return reservations.filter((reservation) => reservation.status === 'paid');
     },
     async getUserInfo(userId) {
         const [rows] = await pools.employee.execute(
@@ -74,7 +111,46 @@ const employeeModel = {
             'SELECT seatNumber FROM v_taken_seats WHERE screening_id = ?',
             [id]
         );
-        return { ...rows[0], takenSeats: seats.map((seat) => seat.seatNumber).filter((seat) => seat !== null) };
+        const [blockedSeats] = await pools.employee.execute(
+            'SELECT seatNumber FROM employee_seat_blocks WHERE screening_id = ?',
+            [id]
+        );
+        return {
+            ...rows[0],
+            takenSeats: seats.map((seat) => seat.seatNumber).filter((seat) => seat !== null),
+            employeeBlockedSeats: blockedSeats.map((seat) => seat.seatNumber),
+        };
+    },
+    async blockSeat(screeningId, seatNumber, employeeId) {
+        return transaction(pools.employee, 'Employee seat update', async (connection) => {
+            await lockScreening(connection, screeningId, seatNumber);
+            const [taken] = await connection.execute(
+                'SELECT seatNumber FROM v_taken_seats WHERE screening_id = ? AND seatNumber = ?',
+                [screeningId, seatNumber]
+            );
+            if (taken.length) throw reservationConflict('That seat is already reserved or blocked.');
+            await connection.execute(
+                `INSERT INTO employee_seat_blocks (screening_id, seatNumber, created_by)
+                 VALUES (?, ?, ?)`,
+                [screeningId, seatNumber, employeeId]
+            );
+            return { screeningId, seatNumber, taken: true };
+        }).catch((error) => {
+            if (error.code === 'ER_DUP_ENTRY') {
+                throw reservationConflict('That seat is already blocked.');
+            }
+            throw error;
+        });
+    },
+    async openSeat(screeningId, seatNumber) {
+        return transaction(pools.employee, 'Employee seat update', async (connection) => {
+            await lockScreening(connection, screeningId, seatNumber);
+            const [result] = await connection.execute(
+                'DELETE FROM employee_seat_blocks WHERE screening_id = ? AND seatNumber = ?',
+                [screeningId, seatNumber]
+            );
+            return result.affectedRows > 0;
+        });
     },
     async cancel(kind, id) {
         return transaction(pools.employee, 'Employee reservation', async (connection) => {

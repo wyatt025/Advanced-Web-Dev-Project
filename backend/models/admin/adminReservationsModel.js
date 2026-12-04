@@ -19,7 +19,7 @@ module.exports = {
                 b.email, s.id AS screeningId, b.created_at AS createdAt,
                 COALESCE(b.customer_name, u.username) AS customerName,
                 COALESCE(b.customer_phone, u.phone) AS customerPhone,
-                m.title, m.price AS ticketPrice, c.name AS cinema, a.name AS auditorium,
+                m.title, m.poster_url AS posterUrl, m.price AS ticketPrice, c.name AS cinema, a.name AS auditorium,
                 CONCAT(DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s'), 'Z') AS screeningDate,
                 r.seatNumber
              FROM ticket_bookings b
@@ -31,7 +31,7 @@ module.exports = {
              LEFT JOIN reservations r ON r.booking_id = b.id
              UNION ALL
              SELECT r.id, 'seat', IF(r.isPaid, 'paid', 'unpaid'), FALSE, NULL, NULL, u.email, s.id, r.created_at,
-                u.username, u.phone, m.title, m.price, c.name, a.name,
+                u.username, u.phone, m.title, m.poster_url, m.price, c.name, a.name,
                 CONCAT(DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s'), 'Z'), r.seatNumber
              FROM reservations r
              JOIN screenings s ON s.id = r.screening_id
@@ -99,7 +99,7 @@ module.exports = {
             );
             const placeholders = seats.map(() => '?').join(', ');
             const [taken] = await connection.execute(
-                `SELECT seatNumber FROM reservations WHERE screening_id = ? AND seatNumber IN (${placeholders})`,
+                `SELECT seatNumber FROM v_taken_seats WHERE screening_id = ? AND seatNumber IN (${placeholders})`,
                 [input.screeningId, ...seats]
             );
             if (taken.length) throw conflict('One or more selected seats are no longer available.');

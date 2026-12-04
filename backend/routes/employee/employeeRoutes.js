@@ -48,20 +48,30 @@ employeeRouter.post('/reservations', async (req, res) => {
 });
 
 employeeRouter.get('/tickets', async (req, res) => {
+    const hasQuery = Object.prototype.hasOwnProperty.call(req.query, 'q');
     const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    if (query.length < 2 || query.length > 255) {
+    if (hasQuery && (query.length < 2 || query.length > 255)) {
         return res.status(400).json({ error: 'Enter at least two characters to look up tickets.' });
     }
-    try { return res.json(await employeeModel.searchTickets(query)); }
+    try {
+        return res.json(query
+            ? await employeeModel.searchTickets(query)
+            : await employeeModel.listTickets());
+    }
     catch (error) { return handleError(res, error); }
 });
 
 employeeRouter.get('/users', async (req, res) => {
+    const hasQuery = Object.prototype.hasOwnProperty.call(req.query, 'q');
     const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    if (query.length < 2 || query.length > 255) {
+    if (hasQuery && (query.length < 2 || query.length > 255)) {
         return res.status(400).json({ error: 'Enter at least two characters to search customers.' });
     }
-    try { return res.json(await employeeModel.searchUsers(query)); }
+    try {
+        return res.json(query
+            ? await employeeModel.searchUsers(query)
+            : await employeeModel.listUsers());
+    }
     catch (error) { return handleError(res, error); }
 });
 
@@ -83,6 +93,32 @@ employeeRouter.get('/screenings/:id', async (req, res) => {
     try {
         const screening = await employeeModel.getScreening(Number(req.params.id));
         return screening ? res.json(screening) : res.status(404).json({ error: 'Screening not found.' });
+    } catch (error) { return handleError(res, error); }
+});
+
+employeeRouter.post('/screenings/:screeningId/seats/:seatNumber', async (req, res) => {
+    const { screeningId, seatNumber } = req.params;
+    if (!/^[1-9]\d*$/.test(screeningId) || !/^[1-9]\d*$/.test(seatNumber) ||
+        !Number.isSafeInteger(Number(screeningId)) || !Number.isSafeInteger(Number(seatNumber))) {
+        return res.status(400).json({ error: 'Invalid screening or seat number.' });
+    }
+    try {
+        const result = await employeeModel.blockSeat(Number(screeningId), Number(seatNumber), req.user.id);
+        return res.status(201).json(result);
+    } catch (error) { return handleError(res, error); }
+});
+
+employeeRouter.delete('/screenings/:screeningId/seats/:seatNumber', async (req, res) => {
+    const { screeningId, seatNumber } = req.params;
+    if (!/^[1-9]\d*$/.test(screeningId) || !/^[1-9]\d*$/.test(seatNumber) ||
+        !Number.isSafeInteger(Number(screeningId)) || !Number.isSafeInteger(Number(seatNumber))) {
+        return res.status(400).json({ error: 'Invalid screening or seat number.' });
+    }
+    try {
+        const opened = await employeeModel.openSeat(Number(screeningId), Number(seatNumber));
+        return opened
+            ? res.json({ screeningId: Number(screeningId), seatNumber: Number(seatNumber), taken: false })
+            : res.status(404).json({ error: 'This seat is not blocked by an employee.' });
     } catch (error) { return handleError(res, error); }
 });
 

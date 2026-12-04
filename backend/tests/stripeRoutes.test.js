@@ -144,7 +144,7 @@ test('creates a temporary database hold under a screening lock before checkout',
                 accessibleSeatCount: 2,
             }]];
         }
-        if (sql.includes('SELECT seatNumber FROM reservations')) return [[]];
+        if (sql.includes('SELECT seatNumber FROM v_taken_seats')) return [[]];
         return [{ affectedRows: 1 }];
     };
 
@@ -162,13 +162,13 @@ test('creates a temporary database hold under a screening lock before checkout',
     assert.deepEqual(booking.seatIds, [1, 2]);
     const screeningLock = modelCalls.find((call) => call.sql?.startsWith('SELECT id FROM screenings'));
     const screeningDetails = modelCalls.find((call) => call.sql?.includes('SELECT s.id, s.auditorium_id'));
-    const takenSeats = modelCalls.find((call) => call.sql?.includes('SELECT seatNumber FROM reservations'));
+    const takenSeats = modelCalls.find((call) => call.sql?.includes('SELECT seatNumber FROM v_taken_seats'));
     assert.ok(screeningLock.sql.includes('FOR UPDATE'));
     assert.equal(screeningLock.sql.includes('JOIN'), false);
     assert.equal(screeningDetails.sql.includes('FOR UPDATE'), false);
     assert.equal(takenSeats.sql.includes('FOR UPDATE'), false);
     const expireReservations = modelCalls.findIndex((call) => call.sql?.includes("b.advance_reservation = TRUE AND b.status = 'unpaid'"));
-    const checkSeats = modelCalls.findIndex((call) => call.sql?.includes('SELECT seatNumber FROM reservations'));
+    const checkSeats = modelCalls.findIndex((call) => call.sql?.includes('SELECT seatNumber FROM v_taken_seats'));
     assert.ok(expireReservations >= 0 && expireReservations < checkSeats);
     const bookingInsert = modelCalls.find((call) => call.sql?.includes('INSERT INTO ticket_bookings'));
     assert.equal(bookingInsert.params[2], 23);
@@ -217,7 +217,7 @@ test('rolls back a booking when a requested seat is already reserved', async () 
                 accessibleSeatCount: 2,
             }]];
         }
-        if (sql.includes('SELECT seatNumber FROM reservations')) return [[{ seatNumber: 1 }]];
+        if (sql.includes('SELECT seatNumber FROM v_taken_seats')) return [[{ seatNumber: 1 }]];
         return [{ affectedRows: 1 }];
     };
 

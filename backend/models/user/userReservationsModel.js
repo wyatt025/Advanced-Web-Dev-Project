@@ -64,7 +64,7 @@ async function create(user, screeningId, seatIds) {
         );
         const placeholders = seats.map(() => '?').join(', ');
         const [taken] = await connection.execute(
-            `SELECT seatNumber FROM reservations WHERE screening_id = ? AND seatNumber IN (${placeholders})`,
+            `SELECT seatNumber FROM v_taken_seats WHERE screening_id = ? AND seatNumber IN (${placeholders})`,
             [screeningId, ...seats]
         );
         if (taken.length) throw conflict('One or more selected seats are no longer available.');

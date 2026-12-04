@@ -84,11 +84,18 @@ the checkout, booking-receipt, admin-reservation, in-person-payment, and
 advance-reservation migrations. It grants the employee role only the booking
 column access needed for the employee desk; it does not grant employee access
 to admin data.
+Apply `migrations/20261204_employee_screening_seats.sql` after that migration
+to enable the employee screening seating map. It stores employee seat blocks
+separately, adds them to `v_taken_seats`, and grants the employee role access
+only to create or remove those blocks. Apply it before deploying the screening
+seat-management update. A seat with a real booking cannot be reopened from the
+employee interface.
 Configure `APP_EMPLOYEE_PASS` in the backend deployment for the existing
 `app_employee` database account. Employee accounts are created by an admin.
 The employee desk supports reservation lookup/creation, in-person payment,
-cancellation of unpaid reservations, ticket lookup, and basic customer
-information lookup.
+cancellation of unpaid reservations, all paid-ticket and registered-user
+listings with search, and basic customer information lookup. Employees can
+also mark available screening seats taken or reopen seats blocked by staff.
 
 # Admin locations
 

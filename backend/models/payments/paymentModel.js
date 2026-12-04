@@ -109,7 +109,7 @@ const paymentModel = {
 
             const placeholders = seats.map(() => '?').join(', ');
             const [takenSeats] = await connection.execute(
-                `SELECT seatNumber FROM reservations
+                `SELECT seatNumber FROM v_taken_seats
                  WHERE screening_id = ? AND seatNumber IN (${placeholders})`,
                 [screeningId, ...seats]
             );

@@ -28,7 +28,7 @@ const connection = {
         if (paymentDeadlineElapsed && sql.startsWith('UPDATE ticket_bookings b JOIN')) return [{ affectedRows: 0 }];
         if (creationDeadlineElapsed && sql.startsWith('INSERT INTO ticket_bookings')) return [{ affectedRows: 0 }];
         if (sql.includes('s.auditorium_id AS auditoriumId')) return [[{ id: 5, auditoriumId: 7, seatCapacity: 20, accessibleSeatCount: 2 }]];
-        if (sql.startsWith('SELECT seatNumber FROM reservations')) return [taken ? [{ seatNumber: 1 }] : []];
+        if (sql.startsWith('SELECT seatNumber FROM v_taken_seats')) return [taken ? [{ seatNumber: 1 }] : []];
         if (sql.startsWith('SELECT status FROM ticket_bookings')) return [[{ status: bookingStatus }]];
         if (sql.startsWith('SELECT id FROM users')) return [[{ id: 2 }]];
         return [{ affectedRows: 1 }];

@@ -17,11 +17,21 @@ async function employeeRequest(path = '', options = {}) {
 }
 
 export const getEmployeeReservations = () => employeeRequest('/reservations')
+export const getEmployeeTickets = () => employeeRequest('/tickets')
+export const getEmployeeUsers = () => employeeRequest('/users')
 export const searchEmployeeTickets = (query) => employeeRequest(`/tickets?q=${encodeURIComponent(query)}`)
 export const searchEmployeeUsers = (query) => employeeRequest(`/users?q=${encodeURIComponent(query)}`)
 export const getEmployeeUser = (id) => employeeRequest(`/users/${encodeURIComponent(id)}`)
 export const getEmployeeScreenings = () => employeeRequest('/screenings')
 export const getEmployeeScreening = (id) => employeeRequest(`/screenings/${encodeURIComponent(id)}`)
+export const blockEmployeeScreeningSeat = (screeningId, seatNumber) => employeeRequest(
+  `/screenings/${encodeURIComponent(screeningId)}/seats/${encodeURIComponent(seatNumber)}`,
+  { method: 'POST' },
+)
+export const openEmployeeScreeningSeat = (screeningId, seatNumber) => employeeRequest(
+  `/screenings/${encodeURIComponent(screeningId)}/seats/${encodeURIComponent(seatNumber)}`,
+  { method: 'DELETE' },
+)
 export const createEmployeeReservation = (reservation) => employeeRequest('/reservations', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
