@@ -92,10 +92,13 @@ seat-management update. A seat with a real booking cannot be reopened from the
 employee interface.
 Configure `APP_EMPLOYEE_PASS` in the backend deployment for the existing
 `app_employee` database account. Employee accounts are created by an admin.
-The employee desk supports reservation lookup/creation, in-person payment,
-cancellation of unpaid reservations, all paid-ticket and registered-user
-listings with search, and basic customer information lookup. Employees can
-also mark available screening seats taken or reopen seats blocked by staff.
+The employee desk separates advance reservations from ticket bookings.
+Advance reservations require a registered customer and expire two hours
+before the screening if unpaid. Under Tickets, employees can also create unpaid
+bookings for guests or registered customers, record in-person payments, and
+view paid receipts. Paid advance reservations appear in both lists. Employees
+can cancel unpaid bookings, search registered users, and mark available
+screening seats taken or reopen seats blocked by staff.
 
 # Admin locations
 
