@@ -7,7 +7,7 @@ import BottomBar from './components/BottomBar.jsx'
 import AdminRoute from './admin/AdminRoute.jsx'
 import UserRoute from './components/UserRoute.jsx'
 import EmployeeRoute from './components/EmployeeRoute.jsx'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import AboutPage from './pages/AboutPage.jsx'
 import HomePage from './pages/HomePage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
@@ -17,6 +17,7 @@ import { Cancel, Success } from './pages/PaymentPages.jsx'
 
 
 function App() {
+  const { pathname } = useLocation()
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState(null);
@@ -57,10 +58,11 @@ function App() {
   }, []);
 
   const isEmployee = session?.role === 'employee';
+  const isEmployeeDesk = isEmployee && pathname === '/employee'
 
   return (
     <div className={`app-shell${isEmployee ? ' app-shell--employee' : ''}`}>
-      {!isEmployee && (session?.role === 'admin' ? (
+      {!isEmployeeDesk && (session?.role === 'admin' ? (
         <AdminSidebar 
           session={session}
           sessionLoading={sessionLoading}
