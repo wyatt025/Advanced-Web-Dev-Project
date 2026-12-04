@@ -1,7 +1,7 @@
 import { Link, Navigate } from 'react-router-dom'
 import EmployeeDashboard from '../employee/EmployeeDashboard.jsx'
 
-export default function EmployeeRoute({ session, sessionLoading, sessionError }) {
+export default function EmployeeRoute({ session, sessionLoading, sessionError, onSessionChange }) {
   if (sessionLoading) return <div className="about-page" role="status">Checking your session...</div>
   if (sessionError) {
     return <div className="about-page" role="alert">
@@ -17,5 +17,5 @@ export default function EmployeeRoute({ session, sessionLoading, sessionError })
       <Link to="/">Back to home</Link>
     </div>
   }
-  return <EmployeeDashboard />
+  return <EmployeeDashboard onSessionChange={onSessionChange} />
 }

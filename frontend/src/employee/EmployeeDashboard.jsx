@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { logout } from '../api/authApi.js'
 import {
   cancelEmployeeReservation,
   employeeReservationFormApi,
   getEmployeeReservations,
+  getEmployeeScreenings,
   getEmployeeUser,
   markEmployeeReservationPaid,
   searchEmployeeTickets,
@@ -14,11 +17,11 @@ import { formatScreeningDate } from '../utils/screeningDates.js'
 import { summarizeReservationSeats } from '../utils/reservationDisplay.js'
 import './EmployeeDashboard.css'
 
-const views = [
+const menuItems = [
   ['reservations', 'Reservations'],
-  ['tickets', 'Find tickets'],
-  ['customers', 'Find customers'],
-  ['new', 'New reservation'],
+  ['users', 'Users'],
+  ['tickets', 'Tickets'],
+  ['movies', 'Movies'],
 ]
 
 const statusLabels = {
@@ -29,23 +32,25 @@ const statusLabels = {
   cancelled: 'Cancelled',
 }
 
-export default function EmployeeDashboard() {
-  const [view, setView] = useState('reservations')
+export default function EmployeeDashboard({ onSessionChange }) {
+  const navigate = useNavigate()
+  const [view, setView] = useState('home')
   const [reservations, setReservations] = useState([])
-  const [reservationQuery, setReservationQuery] = useState('')
-  const [reservationLoading, setReservationLoading] = useState(true)
+  const [reservationLoading, setReservationLoading] = useState(false)
   const [reservationError, setReservationError] = useState('')
   const [revision, setRevision] = useState(0)
   const [lookupQuery, setLookupQuery] = useState('')
-  const [lookupResults, setLookupResults] = useState(null)
-  const [lookupLoading, setLookupLoading] = useState(false)
-  const [customerResults, setCustomerResults] = useState(null)
+  const [tickets, setTickets] = useState(null)
+  const [customers, setCustomers] = useState(null)
   const [selectedCustomer, setSelectedCustomer] = useState(null)
-  const [customerLoading, setCustomerLoading] = useState(false)
+  const [screenings, setScreenings] = useState([])
+  const [screeningsLoading, setScreeningsLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
+    if (view !== 'reservations') return undefined
     let active = true
     getEmployeeReservations().then((items) => {
       if (!Array.isArray(items)) throw new Error('The server returned an invalid reservation list.')
@@ -59,55 +64,76 @@ export default function EmployeeDashboard() {
       if (active) setReservationLoading(false)
     })
     return () => { active = false }
-  }, [revision])
+  }, [revision, view])
 
-  const filteredReservations = useMemo(() => {
-    const query = reservationQuery.trim().toLocaleLowerCase()
-    if (!query) return reservations
-    return reservations.filter((item) => [
-      item.id, item.email, item.customerName, item.customerPhone, item.title,
-      item.cinema, item.auditorium, item.seats.join(' '),
-    ].some((value) => String(value || '').toLocaleLowerCase().includes(query)))
-  }, [reservations, reservationQuery])
+  useEffect(() => {
+    if (view !== 'movies') return undefined
+    let active = true
+    getEmployeeScreenings().then((items) => {
+      if (!Array.isArray(items)) throw new Error('The server returned an invalid movie list.')
+      if (active) {
+        setScreenings(items)
+        setError('')
+      }
+    }).catch((loadError) => {
+      if (active) setError(loadError.message)
+    }).finally(() => {
+      if (active) setScreeningsLoading(false)
+    })
+    return () => { active = false }
+  }, [view])
+
+  async function handleLogout() {
+    setError('')
+    setBusy(true)
+    try {
+      await logout()
+      onSessionChange(null)
+      navigate('/login')
+    } catch (logoutError) {
+      setError(logoutError.message || 'Could not log out. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function runTicketLookup(event) {
     event.preventDefault()
     setError('')
-    setLookupLoading(true)
+    setBusy(true)
     try {
-      const results = await searchEmployeeTickets(lookupQuery.trim())
-      setLookupResults(results)
+      setTickets(await searchEmployeeTickets(lookupQuery.trim()))
     } catch (lookupError) {
       setError(lookupError.message)
     } finally {
-      setLookupLoading(false)
+      setBusy(false)
     }
   }
 
   async function runCustomerLookup(event) {
     event.preventDefault()
     setError('')
+    setCustomers(null)
     setSelectedCustomer(null)
-    setCustomerResults(null)
-    setCustomerLoading(true)
+    setBusy(true)
     try {
-      setCustomerResults(await searchEmployeeUsers(lookupQuery.trim()))
+      setCustomers(await searchEmployeeUsers(lookupQuery.trim()))
     } catch (lookupError) {
       setError(lookupError.message)
     } finally {
-      setCustomerLoading(false)
+      setBusy(false)
     }
   }
 
   async function selectCustomer(customer) {
     setError('')
-    setCustomerLoading(true)
+    setBusy(true)
     try {
       setSelectedCustomer(await getEmployeeUser(customer.id))
     } catch (lookupError) {
       setError(lookupError.message)
     } finally {
-      setCustomerLoading(false)
+      setBusy(false)
     }
   }
 
@@ -119,11 +145,13 @@ export default function EmployeeDashboard() {
     }
     if (!window.confirm(`Confirm that €${(total / 100).toFixed(2)} has been collected at the cinema?`)) return
     setError('')
+    setReservationLoading(true)
     try {
       await markEmployeeReservationPaid(item, total)
       setNotice('In-person payment recorded.')
       setRevision((value) => value + 1)
     } catch (actionError) {
+      setReservationLoading(false)
       setError(actionError.message)
     }
   }
@@ -131,11 +159,13 @@ export default function EmployeeDashboard() {
   async function handleCancel(item) {
     if (!window.confirm('Cancel this unpaid reservation and release its seats?')) return
     setError('')
+    setReservationLoading(true)
     try {
       await cancelEmployeeReservation(item)
       setNotice('Reservation cancelled.')
       setRevision((value) => value + 1)
     } catch (actionError) {
+      setReservationLoading(false)
       setError(actionError.message)
     }
   }
@@ -144,7 +174,7 @@ export default function EmployeeDashboard() {
     return <article className="employee-card" key={`${item.kind}:${item.id}`}>
       <div className="employee-card__main">
         <p className="employee-card__eyebrow">{item.cinema} · {item.auditorium}</p>
-        <h2>{item.title}</h2>
+        <h3>{item.title}</h3>
         <p>{formatScreeningDate(item.screeningDate)}</p>
         <p>{item.customerName || 'Guest'} · {item.email || 'No email'} · Seats {summarizeReservationSeats(item.seats)}</p>
         <p className={`employee-status employee-status--${item.status}`}>{statusLabels[item.status] || item.status}</p>
@@ -162,92 +192,124 @@ export default function EmployeeDashboard() {
     if (window.confirm(`${details.title}\n${details.message || ''}`)) details.onConfirm()
   }
 
+  function chooseView(nextView) {
+    if (nextView === 'reservations') setReservationLoading(true)
+    if (nextView === 'movies') setScreeningsLoading(true)
+    setView(nextView)
+    setError('')
+    setNotice('')
+    setLookupQuery('')
+    setTickets(null)
+    setCustomers(null)
+    setSelectedCustomer(null)
+  }
+
   return <main className="employee-desk">
-    <header className="employee-desk__header">
-      <p className="employee-desk__eyebrow">Cinema team</p>
-      <h1>Employee desk</h1>
-      <p>Quick tools for reservations, tickets, and customer information.</p>
-    </header>
-
-    <nav className="employee-actions" aria-label="Employee tools">
-      {views.map(([key, label]) => <button key={key} type="button"
-        className={`employee-button employee-actions__button${view === key ? ' is-active' : ''}`}
-        aria-pressed={view === key} onClick={() => { setView(key); setError(''); setNotice('') }}>
-        {label}
-      </button>)}
-    </nav>
-
-    {error && <p className="employee-feedback" role="alert">{error}</p>}
-    {notice && <p className="employee-feedback employee-feedback--success" role="status">{notice}</p>}
-
-    {view === 'reservations' && <section className="employee-panel" aria-labelledby="employee-reservations-title">
-      <div className="employee-panel__heading">
-        <h2 id="employee-reservations-title">Manage reservations</h2>
-        <label className="employee-search">
-          <span>Search reservations</span>
-          <input type="search" value={reservationQuery}
-            onChange={(event) => setReservationQuery(event.target.value)}
-            placeholder="Name, email, ticket or movie" />
-        </label>
-      </div>
-      {reservationLoading ? <p role="status">Loading reservations…</p>
-        : reservationError ? <div><p role="alert">{reservationError}</p><button className="employee-button"
-          type="button" onClick={() => { setReservationLoading(true); setRevision((value) => value + 1) }}>Retry</button></div>
-          : filteredReservations.length ? <div className="employee-card-list">{filteredReservations.map(showReservation)}</div>
-            : <p>No reservations match your search.</p>}
-    </section>}
-
-    {view === 'tickets' && <section className="employee-panel" aria-labelledby="employee-tickets-title">
-      <h2 id="employee-tickets-title">Find a ticket</h2>
-      <form className="employee-lookup" onSubmit={runTicketLookup}>
-        <label className="employee-search"><span>Ticket ID, customer name, or email</span>
-          <input required minLength={2} maxLength={255} value={lookupQuery}
-            onChange={(event) => setLookupQuery(event.target.value)} />
-        </label>
-        <button className="employee-button employee-button--primary" disabled={lookupLoading} type="submit">
-          {lookupLoading ? 'Searching…' : 'Find tickets'}
+    {view === 'home' ? <>
+      <header className="employee-desk__header">
+        <div>
+          <p className="employee-desk__eyebrow">Cinema team</p>
+          <h1>Employee desk</h1>
+        </div>
+        <button className="employee-button employee-button--logout" type="button"
+          disabled={busy} onClick={handleLogout}>
+          {busy ? 'Please wait…' : 'Logout'}
         </button>
-      </form>
-      {lookupResults && (lookupResults.length ? <div className="employee-card-list">{lookupResults.map(showReservation)}</div>
-        : <p>No tickets or reservations found.</p>)}
-    </section>}
+      </header>
+      {error && <p className="employee-feedback" role="alert">{error}</p>}
+      <nav className="employee-menu" aria-label="Employee tools">
+        {menuItems.map(([key, label]) => <button key={key} type="button"
+          className="employee-button employee-menu__button" onClick={() => chooseView(key)}>
+          {label}
+        </button>)}
+      </nav>
+    </> : <>
+      <header className="employee-view-header">
+        <button className="employee-button employee-button--back" type="button"
+          onClick={() => chooseView('home')}>Back to employee desk</button>
+        <h1>{menuItems.find(([key]) => key === view)?.[1] || 'New reservation'}</h1>
+      </header>
+      {error && <p className="employee-feedback" role="alert">{error}</p>}
+      {notice && <p className="employee-feedback employee-feedback--success" role="status">{notice}</p>}
 
-    {view === 'customers' && <section className="employee-panel" aria-labelledby="employee-customers-title">
-      <h2 id="employee-customers-title">Find customer information</h2>
-      <form className="employee-lookup" onSubmit={runCustomerLookup}>
-        <label className="employee-search"><span>Customer username or email</span>
-          <input required minLength={2} maxLength={255} value={lookupQuery}
-            onChange={(event) => setLookupQuery(event.target.value)} />
-        </label>
-        <button className="employee-button employee-button--primary" disabled={customerLoading} type="submit">
-          {customerLoading ? 'Searching…' : 'Find customers'}
-        </button>
-      </form>
-      {customerResults && <div className="employee-customer-results">
-        {customerResults.length ? customerResults.map((customer) => <button className="employee-button employee-button--secondary"
-          type="button" key={customer.id} onClick={() => selectCustomer(customer)}>
-          {customer.name} · {customer.email || 'No email'}
-        </button>) : <p>No registered customers found.</p>}
-      </div>}
-      {customerLoading && <p role="status">Loading customer details…</p>}
-      {selectedCustomer && <dl className="employee-customer-details">
-        <div><dt>Username</dt><dd>{selectedCustomer.username}</dd></div>
-        <div><dt>Email</dt><dd>{selectedCustomer.email || 'Not provided'}</dd></div>
-        <div><dt>Phone</dt><dd>{selectedCustomer.phone || 'Not provided'}</dd></div>
-        <div><dt>Customer since</dt><dd>{new Date(selectedCustomer.createdAt).toLocaleDateString()}</dd></div>
-      </dl>}
-    </section>}
+      {view === 'reservations' && <section className="employee-panel" aria-labelledby="employee-reservations-title">
+        <div className="employee-panel__heading">
+          <h2 id="employee-reservations-title">Manage reservations</h2>
+          <button className="employee-button employee-button--primary" type="button"
+            onClick={() => chooseView('new')}>New reservation</button>
+        </div>
+        {reservationLoading ? <p role="status">Loading reservations…</p>
+          : reservationError ? <div><p role="alert">{reservationError}</p><button className="employee-button"
+            type="button" onClick={() => setRevision((value) => value + 1)}>Retry</button></div>
+            : reservations.length ? <div className="employee-card-list">{reservations.map(showReservation)}</div>
+              : <p>No reservations yet.</p>}
+      </section>}
 
-    {view === 'new' && <ReservationForm
-      api={employeeReservationFormApi}
-      requestConfirmation={confirmReservation}
-      onCancel={() => setView('reservations')}
-      onSaved={() => {
-        setNotice('Reservation created.')
-        setView('reservations')
-        setReservationLoading(true)
-        setRevision((value) => value + 1)
-      }}
-    />}
+      {view === 'tickets' && <section className="employee-panel" aria-labelledby="employee-tickets-title">
+        <h2 id="employee-tickets-title">Look up tickets</h2>
+        <form className="employee-lookup" onSubmit={runTicketLookup}>
+          <label className="employee-search"><span>Ticket ID, customer name, or email</span>
+            <input required minLength={2} maxLength={255} value={lookupQuery}
+              onChange={(event) => setLookupQuery(event.target.value)} />
+          </label>
+          <button className="employee-button employee-button--primary" disabled={busy} type="submit">
+            {busy ? 'Looking up…' : 'Find tickets'}
+          </button>
+        </form>
+        {tickets && (tickets.length ? <div className="employee-card-list">{tickets.map(showReservation)}</div>
+          : <p>No tickets or reservations found.</p>)}
+      </section>}
+
+      {view === 'users' && <section className="employee-panel" aria-labelledby="employee-users-title">
+        <h2 id="employee-users-title">Look up users</h2>
+        <form className="employee-lookup" onSubmit={runCustomerLookup}>
+          <label className="employee-search"><span>Username or email</span>
+            <input required minLength={2} maxLength={255} value={lookupQuery}
+              onChange={(event) => setLookupQuery(event.target.value)} />
+          </label>
+          <button className="employee-button employee-button--primary" disabled={busy} type="submit">
+            {busy ? 'Looking up…' : 'Find users'}
+          </button>
+        </form>
+        {customers && <div className="employee-customer-results">
+          {customers.length ? customers.map((customer) => <button className="employee-button employee-button--secondary"
+            type="button" key={customer.id} disabled={busy} onClick={() => selectCustomer(customer)}>
+            {customer.name} · {customer.email || 'No email'}
+          </button>) : <p>No users found.</p>}
+        </div>}
+        {selectedCustomer && <dl className="employee-customer-details">
+          <div><dt>Username</dt><dd>{selectedCustomer.username}</dd></div>
+          <div><dt>Email</dt><dd>{selectedCustomer.email || 'Not provided'}</dd></div>
+          <div><dt>Phone</dt><dd>{selectedCustomer.phone || 'Not provided'}</dd></div>
+          <div><dt>Customer since</dt><dd>{new Date(selectedCustomer.createdAt).toLocaleDateString()}</dd></div>
+        </dl>}
+      </section>}
+
+      {view === 'movies' && <section className="employee-panel" aria-labelledby="employee-movies-title">
+        <h2 id="employee-movies-title">Upcoming movies and screenings</h2>
+        {screeningsLoading ? <p role="status">Loading movies…</p>
+          : screenings.length ? <div className="employee-card-list">{screenings.map((screening) => <article
+            className="employee-card employee-movie-card" key={screening.id}>
+            <div>
+              <p className="employee-card__eyebrow">{screening.cinema} · {screening.auditorium}</p>
+              <h3>{screening.title}</h3>
+              <p>{formatScreeningDate(screening.date)}</p>
+            </div>
+          </article>)}</div>
+            : <p>No upcoming screenings are available.</p>}
+      </section>}
+
+      {view === 'new' && <ReservationForm
+        api={employeeReservationFormApi}
+        requestConfirmation={confirmReservation}
+        onCancel={() => chooseView('reservations')}
+        onSaved={() => {
+          setNotice('Reservation created.')
+          setReservationLoading(true)
+          setView('reservations')
+          setRevision((value) => value + 1)
+        }}
+      />}
+    </>}
   </main>
 }

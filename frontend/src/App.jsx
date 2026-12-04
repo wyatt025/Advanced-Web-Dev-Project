@@ -56,9 +56,11 @@ function App() {
     };
   }, []);
 
+  const isEmployee = session?.role === 'employee';
+
   return (
-    <div className="app-shell">
-      {session?.role === 'admin' ? (
+    <div className={`app-shell${isEmployee ? ' app-shell--employee' : ''}`}>
+      {!isEmployee && (session?.role === 'admin' ? (
         <AdminSidebar 
           session={session}
           sessionLoading={sessionLoading}
@@ -72,7 +74,7 @@ function App() {
           sessionError={sessionError}
           onSessionChange={updateSession}
         />
-      )}
+      ))}
       <div className="app-content">
         <main className="app-main">
           <Routes>
@@ -98,6 +100,7 @@ function App() {
                 session={session}
                 sessionLoading={sessionLoading}
                 sessionError={sessionError}
+                onSessionChange={updateSession}
               />
             } />
             <Route path="/user" element={
@@ -110,7 +113,7 @@ function App() {
             <Route path="*" element={<HomePage />} />
           </Routes>
         </main>
-        <BottomBar />
+        {!isEmployee && <BottomBar />}
       </div>
     </div>
   )
