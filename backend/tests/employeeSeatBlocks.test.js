@@ -65,6 +65,33 @@ test('employees cannot block an already-taken or non-bookable seat', async () =>
     assert.equal(calls.some((call) => call.sql?.includes('FROM v_taken_seats')), false);
 });
 
+test('confirms a set of seat changes atomically and rolls the set back on a conflict', async () => {
+    const result = await employeeModel.updateSeats(8, [
+        { seatNumber: 14, action: 'open' },
+        { seatNumber: 15, action: 'block' },
+    ], 3);
+    assert.deepEqual(result, {
+        screeningId: 8,
+        changes: [
+            { seatNumber: 14, action: 'open' },
+            { seatNumber: 15, action: 'block' },
+        ],
+    });
+    assert.ok(calls.some((call) => call.sql?.startsWith('DELETE FROM employee_seat_blocks')));
+    assert.ok(calls.some((call) => call.sql?.startsWith('INSERT INTO employee_seat_blocks')));
+    assert.ok(calls.includes('commit'));
+
+    calls.length = 0;
+    taken = true;
+    await assert.rejects(employeeModel.updateSeats(8, [
+        { seatNumber: 15, action: 'block' },
+        { seatNumber: 14, action: 'block' },
+    ], 3), { code: 'RESERVATION_CONFLICT' });
+    assert.equal(calls.some((call) => call.sql?.startsWith('INSERT INTO employee_seat_blocks')), true);
+    assert.ok(calls.includes('rollback'));
+    assert.equal(calls.includes('commit'), false);
+});
+
 test('reopening a seat only removes a staff block', async () => {
     assert.equal(await employeeModel.openSeat(8, 14), true);
     assert.ok(calls.some((call) => call.sql?.startsWith('DELETE FROM employee_seat_blocks')));

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import QRCode from 'react-qr-code'
 import { logout } from '../api/authApi.js'
 import {
   cancelEmployeeReservation,
-  blockEmployeeScreeningSeat,
   employeeReservationFormApi,
   getEmployeeReservations,
   getEmployeeScreening,
@@ -12,7 +12,7 @@ import {
   getEmployeeUser,
   getEmployeeUsers,
   markEmployeeReservationPaid,
-  openEmployeeScreeningSeat,
+  updateEmployeeScreeningSeats,
 } from '../api/employeeApi.js'
 import ReservationForm from '../admin/components/ReservationForm.jsx'
 import { paymentTotal } from '../admin/reservationPayment.js'
@@ -53,7 +53,9 @@ export default function EmployeeDashboard({ onSessionChange }) {
   const [screeningsLoading, setScreeningsLoading] = useState(false)
   const [selectedScreening, setSelectedScreening] = useState(null)
   const [selectedScreeningLoading, setSelectedScreeningLoading] = useState(false)
-  const [busySeat, setBusySeat] = useState(null)
+  const [seatChanges, setSeatChanges] = useState([])
+  const [savingSeats, setSavingSeats] = useState(false)
+  const [expandedTicket, setExpandedTicket] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -135,7 +137,12 @@ export default function EmployeeDashboard({ onSessionChange }) {
   }
 
   async function selectCustomer(customer) {
+    if (selectedCustomer?.id === customer.id) {
+      setSelectedCustomer(null)
+      return
+    }
     setError('')
+    setSelectedCustomer(null)
     setBusy(true)
     try {
       setSelectedCustomer(await getEmployeeUser(customer.id))
@@ -148,6 +155,7 @@ export default function EmployeeDashboard({ onSessionChange }) {
 
   async function selectScreening(screening) {
     setSelectedScreening(null)
+    setSeatChanges([])
     setSelectedScreeningLoading(true)
     setError('')
     try {
@@ -159,29 +167,54 @@ export default function EmployeeDashboard({ onSessionChange }) {
     }
   }
 
-  async function toggleScreeningSeat(seatNumber) {
+  function toggleScreeningSeat(seatNumber) {
     if (!selectedScreening) return
-    const employeeBlocked = selectedScreening.employeeBlockedSeats.includes(seatNumber)
-    setBusySeat(seatNumber)
+    const existingChange = seatChanges.find((change) => change.seatNumber === seatNumber)
+    if (existingChange) {
+      setSeatChanges((changes) => changes.filter((change) => change.seatNumber !== seatNumber))
+      return
+    }
+    const staffBlocked = selectedScreening.staffBlockedSeats.includes(seatNumber)
+    const taken = selectedScreening.takenSeats.includes(seatNumber)
+    if (taken && !staffBlocked) return
+    setSeatChanges((changes) => [...changes, {
+      seatNumber,
+      action: staffBlocked ? 'open' : 'block',
+    }])
+    setError('')
+    setNotice('')
+  }
+
+  async function confirmSeatChanges() {
+    if (!selectedScreening || !seatChanges.length) return
+    setSavingSeats(true)
     setError('')
     setNotice('')
     try {
-      if (employeeBlocked) {
-        await openEmployeeScreeningSeat(selectedScreening.id, seatNumber)
-        setNotice(`Seat ${seatNumber} is open.`)
-      } else {
-        await blockEmployeeScreeningSeat(selectedScreening.id, seatNumber)
-        setNotice(`Seat ${seatNumber} is marked taken.`)
+      const count = seatChanges.length
+      await updateEmployeeScreeningSeats(selectedScreening.id, seatChanges)
+      setSeatChanges([])
+      setNotice(`${count} seat ${count === 1 ? 'change' : 'changes'} confirmed.`)
+      try {
+        const updated = await getEmployeeScreening(selectedScreening.id)
+        setSelectedScreening(updated)
+        setScreenings((current) => current.map((item) => item.id === updated.id
+          ? { ...item, reservationCount: updated.reservationCount }
+          : item))
+      } catch (refreshError) {
+        setError(`Seat changes were saved, but the layout could not be refreshed: ${refreshError.message}`)
       }
-      const updated = await getEmployeeScreening(selectedScreening.id)
-      setSelectedScreening(updated)
-      setScreenings((current) => current.map((item) => item.id === updated.id
-        ? { ...item, reservationCount: updated.reservationCount }
-        : item))
     } catch (seatError) {
       setError(seatError.message)
+      try {
+        const updated = await getEmployeeScreening(selectedScreening.id)
+        setSelectedScreening(updated)
+        setSeatChanges([])
+      } catch (refreshError) {
+        setError(`${seatError.message} Could not refresh the seating layout: ${refreshError.message}`)
+      }
     } finally {
-      setBusySeat(null)
+      setSavingSeats(false)
     }
   }
 
@@ -218,9 +251,9 @@ export default function EmployeeDashboard({ onSessionChange }) {
     }
   }
 
-  function showReservation(item) {
-    return <article className="employee-card" key={`${item.kind}:${item.id}`}>
-      <div className="employee-card__main">
+  function showReservation(item, isTicket = false) {
+    const ticketKey = `${item.kind}:${item.id}`
+    const ticketContent = <>
         {item.posterUrl && <img className="employee-card__poster" src={item.posterUrl} alt="" loading="lazy" />}
         <div className="employee-card__details">
           <p className="employee-card__eyebrow">{item.kind === 'booking' ? `Booking ${item.id}` : `Ticket ${item.id}`}</p>
@@ -230,13 +263,41 @@ export default function EmployeeDashboard({ onSessionChange }) {
           <p>{item.customerName || 'Guest'} · {item.email || 'No email'} · Seats {summarizeReservationSeats(item.seats)}</p>
           <p className={`employee-status employee-status--${item.status}`}>{statusLabels[item.status] || item.status}</p>
         </div>
-      </div>
-      <div className="employee-card__actions">
+      </>
+    return <article className={`employee-card${isTicket ? ' employee-ticket-card' : ''}`} key={ticketKey}>
+      {isTicket ? <button className="employee-ticket-card__toggle" type="button"
+        aria-expanded={expandedTicket === ticketKey}
+        onClick={() => setExpandedTicket((current) => current === ticketKey ? null : ticketKey)}>
+        <span className="employee-card__main">{ticketContent}</span>
+        <span className="employee-ticket-card__action">
+          {expandedTicket === ticketKey ? 'Hide receipt' : 'View receipt'}
+        </span>
+      </button> : <div className="employee-card__main">{ticketContent}</div>}
+      {isTicket && expandedTicket === ticketKey && <section className="employee-ticket-receipt"
+        aria-label={`Receipt for ticket ${item.id}`}>
+        <p className="employee-ticket-receipt__status">✓ Ticket confirmed</p>
+        <h3>Ticket receipt</h3>
+        <p>Keep this receipt for the screening.</p>
+        <dl className="employee-ticket-receipt__details">
+          <div><dt>Movie</dt><dd>{item.title}</dd></div>
+          <div><dt>Screening</dt><dd>{formatScreeningDate(item.screeningDate)}</dd></div>
+          <div><dt>Cinema</dt><dd>{item.cinema}</dd></div>
+          <div><dt>Auditorium</dt><dd>{item.auditorium || 'Details unavailable'}</dd></div>
+          <div><dt>Seats</dt><dd>{summarizeReservationSeats(item.seats)}</dd></div>
+          <div><dt>Reference</dt><dd><code>{item.id}</code></dd></div>
+          <div><dt>Total paid</dt><dd>{item.totalAmountCents == null
+            ? 'Unavailable'
+            : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' })
+              .format(item.totalAmountCents / 100)}</dd></div>
+        </dl>
+        <QRCode className="employee-ticket-receipt__qr" value={String(item.id)} />
+      </section>}
+      {!isTicket && <div className="employee-card__actions">
         {item.status === 'unpaid' && <button className="employee-button employee-button--primary"
           type="button" onClick={() => handlePayment(item)}>Mark paid</button>}
         {item.status === 'unpaid' && <button className="employee-button employee-button--secondary"
           type="button" onClick={() => handleCancel(item)}>Cancel reservation</button>}
-      </div>
+      </div>}
     </article>
   }
 
@@ -257,6 +318,8 @@ export default function EmployeeDashboard({ onSessionChange }) {
     setCustomers([])
     setSelectedCustomer(null)
     setSelectedScreening(null)
+    setSeatChanges([])
+    setExpandedTicket(null)
   }
 
   const searchText = lookupQuery.trim().toLocaleLowerCase()
@@ -264,8 +327,17 @@ export default function EmployeeDashboard({ onSessionChange }) {
     ticket.id, ticket.email, ticket.customerName, ticket.customerPhone,
     ticket.title, ticket.cinema, ticket.auditorium, ticket.seats.join(' '),
   ].some((value) => String(value || '').toLocaleLowerCase().includes(searchText)))
+  const matchingReservations = reservations.filter((reservation) => [
+    reservation.id, reservation.title, reservation.customerName, reservation.email,
+    reservation.customerPhone, reservation.cinema, reservation.auditorium,
+    reservation.status, reservation.seats.join(' '),
+  ].some((value) => String(value || '').toLocaleLowerCase().includes(searchText)))
   const matchingCustomers = customers.filter((customer) => [
     customer.username, customer.email, customer.phone,
+  ].some((value) => String(value || '').toLocaleLowerCase().includes(searchText)))
+  const matchingScreenings = screenings.filter((screening) => [
+    screening.id, screening.title, screening.cinema, screening.auditorium,
+    formatScreeningDate(screening.date),
   ].some((value) => String(value || '').toLocaleLowerCase().includes(searchText)))
   const screeningSeats = selectedScreening ? regularSeats(selectedScreening) : []
   const screeningRowCount = Math.ceil(screeningSeats.length / 10)
@@ -300,11 +372,15 @@ export default function EmployeeDashboard({ onSessionChange }) {
           <button className="employee-button employee-button--primary" type="button"
             onClick={() => chooseView('new')}>New reservation</button>
         </div>
+        <label className="employee-search"><span>Search by customer, email, movie, or reservation ID</span>
+          <input type="search" maxLength={255} value={lookupQuery}
+            onChange={(event) => setLookupQuery(event.target.value)} />
+        </label>
         {reservationLoading ? <p role="status">Loading reservations…</p>
           : reservationError ? <div><p role="alert">{reservationError}</p><button className="employee-button"
             type="button" onClick={() => setRevision((value) => value + 1)}>Retry</button></div>
-            : reservations.length ? <div className="employee-card-list">{reservations.map(showReservation)}</div>
-              : <p>No reservations yet.</p>}
+            : matchingReservations.length ? <div className="employee-card-list">{matchingReservations.map(showReservation)}</div>
+              : <p>{reservations.length ? 'No reservations match your search.' : 'No reservations yet.'}</p>}
       </section>}
 
       {view === 'tickets' && <section className="employee-panel" aria-labelledby="employee-tickets-title">
@@ -314,7 +390,7 @@ export default function EmployeeDashboard({ onSessionChange }) {
             onChange={(event) => setLookupQuery(event.target.value)} />
         </label>
         {ticketLoading ? <p role="status">Loading tickets…</p>
-          : matchingTickets.length ? <div className="employee-card-list">{matchingTickets.map(showReservation)}</div>
+          : matchingTickets.length ? <div className="employee-card-list">{matchingTickets.map((ticket) => showReservation(ticket, true))}</div>
             : <p>{tickets.length ? 'No tickets match your search.' : 'No tickets found.'}</p>}
       </section>}
 
@@ -325,17 +401,21 @@ export default function EmployeeDashboard({ onSessionChange }) {
             onChange={(event) => setLookupQuery(event.target.value)} />
         </label>
         {customerLoading ? <p role="status">Loading users…</p> : <div className="employee-customer-results">
-          {matchingCustomers.length ? matchingCustomers.map((customer) => <button className="employee-button employee-button--secondary"
-            type="button" key={customer.id} disabled={busy} onClick={() => selectCustomer(customer)}>
-            {customer.username} · {customer.email || 'No email'}
-          </button>) : <p>No users found.</p>}
+          {matchingCustomers.length ? matchingCustomers.map((customer) => <div className="employee-customer-result"
+            key={customer.id}>
+            <button className="employee-button employee-button--secondary employee-customer-result__toggle"
+              type="button" disabled={busy} aria-expanded={selectedCustomer?.id === customer.id}
+              onClick={() => selectCustomer(customer)}>
+              {customer.username} · {customer.email || 'No email'}
+            </button>
+            {selectedCustomer?.id === customer.id && <dl className="employee-customer-details">
+              <div><dt>Username</dt><dd>{selectedCustomer.username}</dd></div>
+              <div><dt>Email</dt><dd>{selectedCustomer.email || 'Not provided'}</dd></div>
+              <div><dt>Phone</dt><dd>{selectedCustomer.phone || 'Not provided'}</dd></div>
+              <div><dt>Customer since</dt><dd>{new Date(selectedCustomer.createdAt).toLocaleDateString()}</dd></div>
+            </dl>}
+          </div>) : <p>No users found.</p>}
         </div>}
-        {selectedCustomer && <dl className="employee-customer-details">
-          <div><dt>Username</dt><dd>{selectedCustomer.username}</dd></div>
-          <div><dt>Email</dt><dd>{selectedCustomer.email || 'Not provided'}</dd></div>
-          <div><dt>Phone</dt><dd>{selectedCustomer.phone || 'Not provided'}</dd></div>
-          <div><dt>Customer since</dt><dd>{new Date(selectedCustomer.createdAt).toLocaleDateString()}</dd></div>
-        </dl>}
       </section>}
 
       {view === 'screenings' && <section className="employee-panel" aria-labelledby="employee-screenings-title">
@@ -363,13 +443,19 @@ export default function EmployeeDashboard({ onSessionChange }) {
                 return <div key={row} className={`employee-seat-row${position % 2 ? ' is-reversed' : ''}`}>
                   <span className="employee-seat-row__label">{row}</span>
                   {seats.map((seat) => {
-                    const employeeBlocked = selectedScreening.employeeBlockedSeats.includes(seat)
+                      const staffBlocked = selectedScreening.staffBlockedSeats.includes(seat)
                     const taken = selectedScreening.takenSeats.includes(seat)
+                    const pendingChange = seatChanges.find((change) => change.seatNumber === seat)
+                    const selected = Boolean(pendingChange)
+                      const displayedTaken = pendingChange
+                        ? pendingChange.action !== 'open'
+                        : taken
+                    const seatStatus = selected ? 'Selected' : displayedTaken ? 'Taken' : 'Free'
                     return <button type="button" key={seat}
-                      disabled={busySeat !== null || (taken && !employeeBlocked)}
-                      className={`employee-seat${taken ? ' is-taken' : ''}${employeeBlocked ? ' is-employee-blocked' : ''}`}
-                      aria-label={`Row ${row}, seat ${seat}${employeeBlocked ? ', blocked by employee' : taken ? ', reserved' : ', open'}`}
-                      aria-pressed={employeeBlocked}
+                        disabled={savingSeats || (taken && !staffBlocked && !selected)}
+                        className={`employee-seat${displayedTaken ? ' is-taken' : ' is-free'}${selected ? ' is-selected' : ''}`}
+                        aria-label={`Row ${row}, seat ${seat}, ${seatStatus.toLowerCase()}`}
+                        aria-pressed={selected}
                       onClick={() => toggleScreeningSeat(seat)}>
                       {seat}
                     </button>
@@ -379,15 +465,24 @@ export default function EmployeeDashboard({ onSessionChange }) {
               })}
             </div>
             <div className="employee-seat-legend">
-              <span><i className="employee-seat-legend__swatch" /> Open</span>
-              <span><i className="employee-seat-legend__swatch is-taken" /> Booked</span>
-              <span><i className="employee-seat-legend__swatch is-employee-blocked" /> Staff-blocked (tap to reopen)</span>
+              <span><i className="employee-seat-legend__swatch is-free" /> Free</span>
+              <span><i className="employee-seat-legend__swatch is-taken" /> Taken</span>
+              <span><i className="employee-seat-legend__swatch is-selected" /> Selected</span>
             </div>
-            <p>Tap an open seat to mark it taken, or a staff-blocked seat to reopen it. Customer bookings cannot be changed here.</p>
+            <p>Select the seats to change, then confirm. Seats with existing bookings cannot be changed.</p>
+            <button className="employee-button employee-button--primary employee-seat-confirm"
+              type="button" disabled={!seatChanges.length || savingSeats} onClick={confirmSeatChanges}>
+              {savingSeats ? 'Saving…' : `Confirm${seatChanges.length ? ` (${seatChanges.length})` : ''}`}
+            </button>
           </section>
         </>}
-        {!selectedScreening && !selectedScreeningLoading && (screeningsLoading ? <p role="status">Loading screenings…</p>
-          : screenings.length ? <div className="employee-card-list">{screenings.map((screening) => <button
+        {!selectedScreening && !selectedScreeningLoading && <>
+          <label className="employee-search"><span>Search by movie, cinema, theater, or date</span>
+            <input type="search" maxLength={255} value={lookupQuery}
+              onChange={(event) => setLookupQuery(event.target.value)} />
+          </label>
+          {screeningsLoading ? <p role="status">Loading screenings…</p>
+          : matchingScreenings.length ? <div className="employee-card-list">{matchingScreenings.map((screening) => <button
             className="employee-button employee-button--secondary employee-screening-card" key={screening.id}
             type="button" onClick={() => selectScreening(screening)}>
             {screening.posterUrl && <img className="employee-card__poster" src={screening.posterUrl} alt="" loading="lazy" />}
@@ -399,7 +494,8 @@ export default function EmployeeDashboard({ onSessionChange }) {
             </span>
             <span className="employee-screening-card__action">View seats</span>
           </button>)}</div>
-            : <p>No upcoming screenings are available.</p>)}
+            : <p>{screenings.length ? 'No screenings match your search.' : 'No upcoming screenings are available.'}</p>}
+        </>}
       </section>}
 
       {view === 'new' && <ReservationForm

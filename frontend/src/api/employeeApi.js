@@ -24,13 +24,9 @@ export const searchEmployeeUsers = (query) => employeeRequest(`/users?q=${encode
 export const getEmployeeUser = (id) => employeeRequest(`/users/${encodeURIComponent(id)}`)
 export const getEmployeeScreenings = () => employeeRequest('/screenings')
 export const getEmployeeScreening = (id) => employeeRequest(`/screenings/${encodeURIComponent(id)}`)
-export const blockEmployeeScreeningSeat = (screeningId, seatNumber) => employeeRequest(
-  `/screenings/${encodeURIComponent(screeningId)}/seats/${encodeURIComponent(seatNumber)}`,
-  { method: 'POST' },
-)
-export const openEmployeeScreeningSeat = (screeningId, seatNumber) => employeeRequest(
-  `/screenings/${encodeURIComponent(screeningId)}/seats/${encodeURIComponent(seatNumber)}`,
-  { method: 'DELETE' },
+export const updateEmployeeScreeningSeats = (screeningId, changes) => employeeRequest(
+  `/screenings/${encodeURIComponent(screeningId)}/seats`,
+  { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes }) },
 )
 export const createEmployeeReservation = (reservation) => employeeRequest('/reservations', {
   method: 'POST',

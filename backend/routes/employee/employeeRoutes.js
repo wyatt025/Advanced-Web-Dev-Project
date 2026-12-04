@@ -96,6 +96,22 @@ employeeRouter.get('/screenings/:id', async (req, res) => {
     } catch (error) { return handleError(res, error); }
 });
 
+employeeRouter.patch('/screenings/:screeningId/seats', async (req, res) => {
+    const screeningId = Number(req.params.screeningId);
+    const changes = req.body?.changes;
+    if (!/^[1-9]\d*$/.test(req.params.screeningId) ||
+        !Number.isSafeInteger(screeningId) ||
+        !Array.isArray(changes) || changes.length === 0 || changes.length > 500 ||
+        changes.some((change) => !change || !Number.isSafeInteger(change.seatNumber) ||
+            change.seatNumber < 1 || !['block', 'open'].includes(change.action)) ||
+        new Set(changes.map((change) => change.seatNumber)).size !== changes.length) {
+        return res.status(400).json({ error: 'Choose valid, unique seat changes.' });
+    }
+    try {
+        return res.json(await employeeModel.updateSeats(screeningId, changes, req.user.id));
+    } catch (error) { return handleError(res, error); }
+});
+
 employeeRouter.post('/screenings/:screeningId/seats/:seatNumber', async (req, res) => {
     const { screeningId, seatNumber } = req.params;
     if (!/^[1-9]\d*$/.test(screeningId) || !/^[1-9]\d*$/.test(seatNumber) ||

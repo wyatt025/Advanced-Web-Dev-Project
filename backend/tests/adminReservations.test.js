@@ -141,6 +141,17 @@ test('preserves the original seats when an expired reservation releases its seat
     ]);
 });
 
+test('reservation list retains receipt totals and movie posters for paid tickets', async () => {
+    listRows = [{
+        id: 'paid', kind: 'booking', status: 'paid', reservedSeats: '[1,2]',
+        totalAmountCents: 2500, posterUrl: 'poster.jpg', seatNumber: null,
+    }];
+    const [ticket] = await model.list();
+    assert.equal(ticket.totalAmountCents, 2500);
+    assert.equal(ticket.posterUrl, 'poster.jpg');
+    assert.deepEqual(ticket.seats, [1, 2]);
+});
+
 test('marks a standalone unpaid seat paid and records its amount and time', async () => {
     paymentRows = [{ isPaid: 0, screeningId: 5 }];
     assert.deepEqual(await model.markPaid('seat', '9', 1250), { totalAmountCents: 1250 });

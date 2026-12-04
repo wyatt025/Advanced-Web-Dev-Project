@@ -9,7 +9,7 @@ function reservationConflict(message) {
     return error;
 }
 
-async function lockScreening(connection, screeningId, seatNumber) {
+async function getBookableSeats(connection, screeningId) {
     const [rows] = await connection.execute(
         `SELECT s.id, a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount
          FROM screenings s
@@ -19,11 +19,7 @@ async function lockScreening(connection, screeningId, seatNumber) {
         [screeningId]
     );
     if (!rows.length) throw reservationConflict('That screening is no longer available.');
-    if (!regularSeatNumbers(rows[0].seatCapacity, rows[0].accessibleSeatCount).includes(seatNumber)) {
-        const error = new Error('That seat is not part of this screening bookable seating layout.');
-        error.code = 'INVALID_SEATS';
-        throw error;
-    }
+    return new Set(regularSeatNumbers(rows[0].seatCapacity, rows[0].accessibleSeatCount));
 }
 
 const employeeModel = {
@@ -117,23 +113,56 @@ const employeeModel = {
         return {
             ...rows[0],
             takenSeats: seats.map((seat) => seat.seatNumber).filter((seat) => seat !== null),
-            employeeBlockedSeats: blockedSeats.map((seat) => seat.seatNumber),
+            staffBlockedSeats: blockedSeats.map((seat) => seat.seatNumber),
         };
     },
-    async blockSeat(screeningId, seatNumber, employeeId) {
+    async updateSeats(screeningId, changes, employeeId) {
+        if (!Array.isArray(changes) || changes.length === 0 ||
+            changes.some((change) => !change || !Number.isSafeInteger(change.seatNumber) ||
+                change.seatNumber < 1 || !['block', 'open'].includes(change.action)) ||
+            new Set(changes.map(({ seatNumber }) => seatNumber)).size !== changes.length) {
+            const error = new Error('Seat changes are invalid.');
+            error.code = 'INVALID_SEATS';
+            throw error;
+        }
         return transaction(pools.employee, 'Employee seat update', async (connection) => {
-            await lockScreening(connection, screeningId, seatNumber);
-            const [taken] = await connection.execute(
-                'SELECT seatNumber FROM v_taken_seats WHERE screening_id = ? AND seatNumber = ?',
-                [screeningId, seatNumber]
+            const availableSeats = await getBookableSeats(connection, screeningId);
+            if (changes.some(({ seatNumber }) => !availableSeats.has(seatNumber))) {
+                const error = new Error('One or more selected seats are not part of this screening layout.');
+                error.code = 'INVALID_SEATS';
+                throw error;
+            }
+            const seatNumbers = changes.map(({ seatNumber }) => seatNumber);
+            const placeholders = seatNumbers.map(() => '?').join(', ');
+            const [takenRows] = await connection.execute(
+                `SELECT seatNumber FROM v_taken_seats
+                 WHERE screening_id = ? AND seatNumber IN (${placeholders})`,
+                [screeningId, ...seatNumbers]
             );
-            if (taken.length) throw reservationConflict('That seat is already reserved or blocked.');
-            await connection.execute(
-                `INSERT INTO employee_seat_blocks (screening_id, seatNumber, created_by)
-                 VALUES (?, ?, ?)`,
-                [screeningId, seatNumber, employeeId]
-            );
-            return { screeningId, seatNumber, taken: true };
+            const takenSeats = new Set(takenRows.map(({ seatNumber }) => seatNumber));
+            for (const change of changes) {
+                if (change.action === 'block') {
+                    if (takenSeats.has(change.seatNumber)) {
+                        throw reservationConflict(`Seat ${change.seatNumber} is already taken.`);
+                    }
+                    await connection.execute(
+                        `INSERT INTO employee_seat_blocks (screening_id, seatNumber, created_by)
+                         VALUES (?, ?, ?)`,
+                        [screeningId, change.seatNumber, employeeId]
+                    );
+                } else {
+                    const [result] = await connection.execute(
+                        'DELETE FROM employee_seat_blocks WHERE screening_id = ? AND seatNumber = ?',
+                        [screeningId, change.seatNumber]
+                    );
+                    if (result.affectedRows !== 1) {
+                        const error = reservationConflict(`Seat ${change.seatNumber} cannot be reopened.`);
+                        error.code = 'SEAT_NOT_BLOCKED';
+                        throw error;
+                    }
+                }
+            }
+            return { screeningId, changes };
         }, `riocinemadb:screening:${screeningId}`).catch((error) => {
             if (error.code === 'ER_DUP_ENTRY') {
                 throw reservationConflict('That seat is already blocked.');
@@ -141,15 +170,18 @@ const employeeModel = {
             throw error;
         });
     },
+    async blockSeat(screeningId, seatNumber, employeeId) {
+        await this.updateSeats(screeningId, [{ seatNumber, action: 'block' }], employeeId);
+        return { screeningId, seatNumber, taken: true };
+    },
     async openSeat(screeningId, seatNumber) {
-        return transaction(pools.employee, 'Employee seat update', async (connection) => {
-            await lockScreening(connection, screeningId, seatNumber);
-            const [result] = await connection.execute(
-                'DELETE FROM employee_seat_blocks WHERE screening_id = ? AND seatNumber = ?',
-                [screeningId, seatNumber]
-            );
-            return result.affectedRows > 0;
-        }, `riocinemadb:screening:${screeningId}`);
+        try {
+            await this.updateSeats(screeningId, [{ seatNumber, action: 'open' }], null);
+            return true;
+        } catch (error) {
+            if (error.code === 'SEAT_NOT_BLOCKED') return false;
+            throw error;
+        }
     },
     async cancel(kind, id) {
         return transaction(pools.employee, 'Employee reservation', async (connection) => {

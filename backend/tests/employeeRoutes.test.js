@@ -31,7 +31,11 @@ require.cache[employeeModelPath] = {
         listUsers: async () => [{ id: 8, username: 'customer' }],
         getUserInfo: async (id) => id === 8 ? { id, username: 'customer' } : null,
         listScreenings: async () => [{ id: 4 }],
-        getScreening: async (id) => id === 4 ? { id, takenSeats: [], employeeBlockedSeats: [] } : null,
+        getScreening: async (id) => id === 4 ? { id, takenSeats: [], staffBlockedSeats: [] } : null,
+        updateSeats: async (screeningId, changes, employeeId) => {
+            calls.push({ screeningId, changes, employeeId });
+            return { screeningId, changes };
+        },
         blockSeat: async (screeningId, seatNumber, employeeId) => {
             calls.push({ screeningId, seatNumber, employeeId });
             return { screeningId, seatNumber, taken: true };
@@ -88,6 +92,18 @@ test('employee routes validate and handle reservation, ticket, and customer oper
     assert.deepEqual(await (await fetch(`${base}/users`, { headers })).json(), [{ id: 8, username: 'customer' }]);
     assert.equal((await fetch(`${base}/users/8`, { headers })).status, 200);
     assert.equal((await fetch(`${base}/screenings/4`, { headers })).status, 200);
+    const updatedSeats = await fetch(`${base}/screenings/4/seats`, {
+        method: 'PATCH', headers,
+        body: JSON.stringify({ changes: [{ seatNumber: 14, action: 'block' }] }),
+    });
+    assert.equal(updatedSeats.status, 200);
+    assert.deepEqual(calls[calls.length - 1], {
+        screeningId: 4, changes: [{ seatNumber: 14, action: 'block' }], employeeId: 1,
+    });
+    assert.equal((await fetch(`${base}/screenings/4/seats`, {
+        method: 'PATCH', headers,
+        body: JSON.stringify({ changes: [{ seatNumber: 14, action: 'block' }, { seatNumber: 14, action: 'open' }] }),
+    })).status, 400);
     assert.equal((await fetch(`${base}/screenings/4/seats/14`, { method: 'POST', headers })).status, 201);
     assert.deepEqual(calls[calls.length - 1], { screeningId: 4, seatNumber: 14, employeeId: 1 });
     assert.equal((await fetch(`${base}/screenings/4/seats/14`, { method: 'DELETE', headers })).status, 200);
