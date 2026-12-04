@@ -1,30 +1,7 @@
 const pools = require('../../config/database');
+const { transaction } = require('../../helpers/database/transaction');
 const { HOLD_GRACE_SECONDS, normalizeSeatIds, priceToCents, validateCustomerSeatCount } = require('../../helpers/payments/paymentSeats');
 const { checkCustomerBookingLimits } = require('../../helpers/payments/customerBookingLimits');
-
-async function transaction(work) {
-    const connection = await pools.auth.getConnection();
-    let started = false;
-    try {
-        await connection.beginTransaction();
-        started = true;
-        const result = await work(connection);
-        await connection.commit();
-        started = false;
-        return result;
-    } catch (error) {
-        if (started) {
-            try {
-                await connection.rollback();
-            } catch (rollbackError) {
-                console.error('Payment transaction rollback failed:', rollbackError.code || 'UNKNOWN_ERROR');
-            }
-        }
-        throw error;
-    } finally {
-        connection.release();
-    }
-}
 
 async function expireUnpaidReservations(connection, bookingId) {
     await connection.execute(
@@ -67,12 +44,11 @@ function formatUtcDateTime(epochSeconds) {
 const paymentModel = {
     createPendingBooking({ id, screeningId, seatIds, userId = null, email, checkoutExpiresAt }) {
         validateCustomerSeatCount(seatIds);
-        return transaction(async (connection) => {
+        return transaction(pools.auth, 'Payment', async (connection) => {
             if (userId) await checkCustomerBookingLimits(connection, userId, false);
             const [lockedScreenings] = await connection.execute(
                 `SELECT id FROM screenings
-                 WHERE id = ? AND date > UTC_TIMESTAMP()
-                 FOR UPDATE`,
+                 WHERE id = ? AND date > UTC_TIMESTAMP()`,
                 [screeningId]
             );
             if (!lockedScreenings.length) {
@@ -143,7 +119,7 @@ const paymentModel = {
                 amountCents,
                 totalAmountCents,
             };
-        }).catch((error) => {
+        }, `riocinemadb:screening:${screeningId}`).catch((error) => {
             if (error.code === 'ER_DUP_ENTRY') {
                 error.code = 'SEAT_UNAVAILABLE';
                 error.message = 'One or more selected seats are no longer available.';
@@ -163,7 +139,7 @@ const paymentModel = {
     },
 
     cancelBooking(bookingId) {
-        return transaction(async (connection) => {
+        return transaction(pools.auth, 'Payment', async (connection) => {
             const [bookings] = await connection.execute(
                 'SELECT status FROM ticket_bookings WHERE id = ? FOR UPDATE',
                 [bookingId]
@@ -180,7 +156,7 @@ const paymentModel = {
     },
 
     getBooking(id) {
-        return transaction(async (connection) => {
+        return transaction(pools.auth, 'Payment', async (connection) => {
             await connection.execute(
                 `UPDATE ticket_bookings
                  SET status = 'expired'
@@ -231,7 +207,7 @@ const paymentModel = {
     },
 
     processStripeEvent(event) {
-        return transaction(async (connection) => {
+        return transaction(pools.auth, 'Payment', async (connection) => {
             const [inserted] = await connection.execute(
                 `INSERT IGNORE INTO stripe_webhook_events (event_id, event_type)
                  VALUES (?, ?)`,

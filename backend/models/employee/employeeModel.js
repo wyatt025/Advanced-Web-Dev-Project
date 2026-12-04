@@ -15,8 +15,7 @@ async function lockScreening(connection, screeningId, seatNumber) {
          FROM screenings s
          JOIN auditoriums a ON a.id = s.auditorium_id
          JOIN cinemas c ON c.id = a.cinema_id
-         WHERE s.id = ? AND s.date > UTC_TIMESTAMP() AND a.isOpen = TRUE AND c.isOpen = TRUE
-         FOR UPDATE`,
+         WHERE s.id = ? AND s.date > UTC_TIMESTAMP() AND a.isOpen = TRUE AND c.isOpen = TRUE`,
         [screeningId]
     );
     if (!rows.length) throw reservationConflict('That screening is no longer available.');
@@ -135,7 +134,7 @@ const employeeModel = {
                 [screeningId, seatNumber, employeeId]
             );
             return { screeningId, seatNumber, taken: true };
-        }).catch((error) => {
+        }, `riocinemadb:screening:${screeningId}`).catch((error) => {
             if (error.code === 'ER_DUP_ENTRY') {
                 throw reservationConflict('That seat is already blocked.');
             }
@@ -150,21 +149,27 @@ const employeeModel = {
                 [screeningId, seatNumber]
             );
             return result.affectedRows > 0;
-        });
+        }, `riocinemadb:screening:${screeningId}`);
     },
     async cancel(kind, id) {
         return transaction(pools.employee, 'Employee reservation', async (connection) => {
             if (kind === 'booking') {
                 const [rows] = await connection.execute(
-                    `SELECT b.status, b.advance_reservation,
-                            (b.advance_reservation AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS deadlinePassed
-                     FROM ticket_bookings b
-                     JOIN screenings s ON s.id = b.screening_id
-                     WHERE b.id = ? FOR UPDATE`,
+                    `SELECT status, advance_reservation, screening_id AS screeningId
+                     FROM ticket_bookings WHERE id = ? FOR UPDATE`,
                     [id]
                 );
                 if (!rows.length) return false;
-                if (rows[0].status !== 'unpaid' || rows[0].deadlinePassed) {
+                let deadlinePassed = false;
+                if (rows[0].advance_reservation && rows[0].status === 'unpaid') {
+                    const [deadlines] = await connection.execute(
+                        `SELECT date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR) AS deadlinePassed
+                         FROM screenings WHERE id = ?`,
+                        [rows[0].screeningId]
+                    );
+                    deadlinePassed = !deadlines.length || Boolean(deadlines[0].deadlinePassed);
+                }
+                if (rows[0].status !== 'unpaid' || deadlinePassed) {
                     const error = new Error('Only unpaid reservations can be cancelled.');
                     error.code = 'RESERVATION_CONFLICT';
                     throw error;

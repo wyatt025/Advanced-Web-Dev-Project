@@ -8,7 +8,14 @@ function setup(failures = {}) {
         async beginTransaction() { calls.push('begin'); if (failures.begin) throw failures.begin; },
         async commit() { calls.push('commit'); if (failures.commit) throw failures.commit; },
         async rollback() { calls.push('rollback'); if (failures.rollback) throw failures.rollback; },
+        async execute(sql, params) {
+            calls.push([sql, params]);
+            if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: failures.lockUnavailable ? 0 : 1 }]];
+            if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
+            return [[]];
+        },
         release() { calls.push('release'); },
+        destroy() { calls.push('destroy'); },
     };
     const pool = {
         async getConnection() {
@@ -29,6 +36,33 @@ test('commits and releases the supplied pool connection, returning the work resu
     });
     assert.equal(result, false);
     assert.deepEqual(calls, ['getConnection', 'begin', 'work', 'commit', 'release']);
+});
+
+test('holds the named screening lock through commit and releases it before returning the connection', async () => {
+    const { pool, calls } = setup();
+    await transaction(pool, 'Reservation', async () => calls.push('work'), 'riocinemadb:screening:8');
+    assert.deepEqual(calls, [
+        'getConnection',
+        ['SELECT GET_LOCK(?, 10) AS acquired', ['riocinemadb:screening:8']],
+        'begin',
+        'work',
+        'commit',
+        ['SELECT RELEASE_LOCK(?) AS released', ['riocinemadb:screening:8']],
+        'release',
+    ]);
+});
+
+test('does not start a transaction when the screening lock cannot be acquired', async () => {
+    const { pool, calls } = setup({ lockUnavailable: true });
+    await assert.rejects(
+        transaction(pool, 'Reservation', async () => calls.push('work'), 'riocinemadb:screening:8'),
+        { code: 'SCREENING_LOCK_UNAVAILABLE' },
+    );
+    assert.deepEqual(calls, [
+        'getConnection',
+        ['SELECT GET_LOCK(?, 10) AS acquired', ['riocinemadb:screening:8']],
+        'release',
+    ]);
 });
 
 test('rolls back and releases when work or commit fails', async () => {

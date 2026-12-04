@@ -11,6 +11,8 @@ const connection = {
     release() { calls.push('release'); },
     async execute(sql, params) {
         calls.push({ sql, params });
+        if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
+        if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
         if (sql.includes('FROM screenings')) {
             return [[{ id: 8, seatCapacity: 20, accessibleSeatCount: 2 }]];
         }
@@ -43,8 +45,10 @@ test('employee seat blocks are saved under a locked screening and attributed to 
         screeningId: 8, seatNumber: 14, taken: true,
     });
     const lock = calls.find((call) => call.sql?.includes('FROM screenings'));
+    const advisoryLock = calls.find((call) => call.sql?.startsWith('SELECT GET_LOCK'));
     const insert = calls.find((call) => call.sql?.startsWith('INSERT INTO employee_seat_blocks'));
-    assert.ok(lock.sql.includes('FOR UPDATE'));
+    assert.ok(lock.sql);
+    assert.deepEqual(advisoryLock.params, ['riocinemadb:screening:8']);
     assert.deepEqual(insert.params, [8, 14, 3]);
     assert.ok(calls.includes('commit'));
     assert.ok(calls.includes('release'));

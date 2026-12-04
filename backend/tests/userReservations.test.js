@@ -16,6 +16,8 @@ const connection = {
     release() { calls.push('release'); },
     async execute(sql, params) {
         calls.push({ sql, params });
+        if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
+        if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
         if (sql.startsWith('SELECT id FROM users')) return [[{ id: 7 }]];
         if (sql.startsWith('SELECT id FROM ticket_bookings')) return [activeCheckout ? [{ id: 'checkout' }] : []];
         if (sql.startsWith('SELECT b.id FROM ticket_bookings')) return [activeReservation ? [{ id: 'reservation' }] : []];
@@ -63,7 +65,7 @@ test('an active checkout or advance reservation blocks a new reservation', async
 test('creates an owned advance reservation under a screening lock', async () => {
     const result = await model.create({ id: 7, email: 'user@example.com' }, 8, [1, 2]);
     assert.ok(result.id);
-    assert.ok(calls.find((call) => call.sql?.includes('FOR UPDATE') && call.sql.includes('FROM screenings')));
+    assert.ok(calls.some((call) => call.sql?.startsWith('SELECT GET_LOCK')));
     const insert = calls.find((call) => call.sql?.startsWith('INSERT INTO ticket_bookings'));
     assert.deepEqual(insert.params.slice(1), [7, 'user@example.com', '[1,2]', 8]);
     assert.ok(insert.sql.includes('INTERVAL 2 HOUR'));

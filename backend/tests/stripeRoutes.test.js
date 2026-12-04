@@ -20,6 +20,8 @@ const modelConnection = {
     release() { modelCalls.push('release'); },
     async execute(sql, params) {
         modelCalls.push({ sql, params });
+        if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
+        if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
         return modelQueryHandler(sql, params);
     },
 };
@@ -160,11 +162,10 @@ test('creates a temporary database hold under a screening lock before checkout',
     assert.equal(booking.amountCents, 1250);
     assert.equal(booking.totalAmountCents, 2500);
     assert.deepEqual(booking.seatIds, [1, 2]);
-    const screeningLock = modelCalls.find((call) => call.sql?.startsWith('SELECT id FROM screenings'));
+    const screeningLock = modelCalls.find((call) => call.sql?.startsWith('SELECT GET_LOCK'));
     const screeningDetails = modelCalls.find((call) => call.sql?.includes('SELECT s.id, s.auditorium_id'));
     const takenSeats = modelCalls.find((call) => call.sql?.includes('SELECT seatNumber FROM v_taken_seats'));
-    assert.ok(screeningLock.sql.includes('FOR UPDATE'));
-    assert.equal(screeningLock.sql.includes('JOIN'), false);
+    assert.deepEqual(screeningLock.params, ['riocinemadb:screening:8']);
     assert.equal(screeningDetails.sql.includes('FOR UPDATE'), false);
     assert.equal(takenSeats.sql.includes('FOR UPDATE'), false);
     const expireReservations = modelCalls.findIndex((call) => call.sql?.includes("b.advance_reservation = TRUE AND b.status = 'unpaid'"));

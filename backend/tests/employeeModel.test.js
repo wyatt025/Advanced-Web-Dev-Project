@@ -62,5 +62,5 @@ test('employee lists include only paid ticket records and only registered users'
 
     const users = await employeeModel.listUsers();
     assert.deepEqual(users, [{ id: 7, username: 'customer' }]);
-    assert.match(executed[0][0], /WHERE role = 'user'/);
+    assert.match(executed[executed.length - 1][0], /WHERE role = 'user'/);
 });

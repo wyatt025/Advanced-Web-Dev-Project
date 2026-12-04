@@ -19,7 +19,15 @@ const connection = {
     release() { calls.push('release'); },
     async execute(sql, params) {
         calls.push({ sql, params });
-        if (sql.startsWith('SELECT b.status, b.screening_id')) return [paymentRows];
+        if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
+        if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
+        if (sql.startsWith('SELECT status, screening_id')) return [paymentRows];
+        if (sql.startsWith('SELECT date <= DATE_ADD')) {
+            return [[{ deadlinePassed: paymentRows[0]?.deadlinePassed || 0 }]];
+        }
+        if (sql.startsWith('SELECT status, advance_reservation')) {
+            return [[{ status: bookingStatus, advanceReservation: 0, screeningId: 5 }]];
+        }
         if (sql.startsWith('SELECT IF(b.advance_reservation')) return [[{ status: bookingStatus }]];
         if (sql.startsWith('SELECT isPaid, screening_id')) return [paymentRows];
         if (sql.startsWith('SELECT id, isPaid FROM reservations')) return [paymentSeats];
@@ -50,7 +58,8 @@ const input = { name: 'Customer', email: 'customer@example.com', phone: null, us
 test('creates an unpaid booking and its seats under a screening lock', async () => {
     const result = await model.create(input);
     assert.ok(result.id);
-    assert.ok(calls.find((call) => call.sql?.includes('FOR UPDATE') && call.sql.includes('FROM screenings')));
+    const screeningLock = calls.find((call) => call.sql?.startsWith('SELECT GET_LOCK'));
+    assert.deepEqual(screeningLock.params, ['riocinemadb:screening:5']);
     assert.equal(calls.filter((call) => call.sql?.startsWith('INSERT INTO reservations')).length, 2);
     assert.ok(calls.some((call) => call.sql?.includes("'unpaid'")));
     assert.ok(calls.includes('commit'));
@@ -113,11 +122,11 @@ test('advance reservations require a two-hour lead and save seat history', async
 });
 
 test('rejects in-person payment at or after the reservation deadline', async () => {
-    paymentRows = [{ status: 'unpaid', screeningId: 5, deadlinePassed: 1 }];
+    paymentRows = [{ status: 'unpaid', screeningId: 5, advanceReservation: 1, deadlinePassed: 1 }];
     await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { code: 'RESERVATION_CONFLICT' });
     assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE ')), false);
     calls = [];
-    paymentRows = [{ status: 'unpaid', screeningId: 5, deadlinePassed: 0 }];
+    paymentRows = [{ status: 'unpaid', screeningId: 5, advanceReservation: 1, deadlinePassed: 0 }];
     paymentDeadlineElapsed = true;
     await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { code: 'RESERVATION_CONFLICT' });
     assert.ok(calls.includes('rollback'));

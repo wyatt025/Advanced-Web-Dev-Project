@@ -1,7 +1,18 @@
-async function transaction(pool, rollbackLabel, work) {
+async function transaction(pool, rollbackLabel, work, lockName = null) {
     const connection = await pool.getConnection();
     let started = false;
+    let lockAcquired = false;
+    let reusable = true;
     try {
+        if (lockName) {
+            const [rows] = await connection.execute('SELECT GET_LOCK(?, 10) AS acquired', [lockName]);
+            if (rows[0]?.acquired !== 1) {
+                const error = new Error('Could not acquire the screening lock. Please try again.');
+                error.code = 'SCREENING_LOCK_UNAVAILABLE';
+                throw error;
+            }
+            lockAcquired = true;
+        }
         await connection.beginTransaction();
         started = true;
         const result = await work(connection);
@@ -18,7 +29,17 @@ async function transaction(pool, rollbackLabel, work) {
         }
         throw error;
     } finally {
-        connection.release();
+        if (lockAcquired) {
+            try {
+                const [rows] = await connection.execute('SELECT RELEASE_LOCK(?) AS released', [lockName]);
+                if (rows[0]?.released !== 1) throw new Error('The screening lock was not released.');
+            } catch (releaseError) {
+                reusable = false;
+                console.error(`${rollbackLabel} lock release failed:`, releaseError.code || 'UNKNOWN_ERROR');
+            }
+        }
+        if (reusable || typeof connection.destroy !== 'function') connection.release();
+        else connection.destroy();
     }
 }
 

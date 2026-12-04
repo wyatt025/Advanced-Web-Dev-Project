@@ -42,7 +42,7 @@ async function create(user, screeningId, seatIds) {
              FROM screenings s JOIN auditoriums a ON a.id = s.auditorium_id
              JOIN cinemas c ON c.id = a.cinema_id
              WHERE s.id = ? AND s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)
-               AND a.isOpen = TRUE AND c.isOpen = TRUE FOR UPDATE`, [screeningId]
+               AND a.isOpen = TRUE AND c.isOpen = TRUE`, [screeningId]
         );
         if (!screenings.length) throw conflict('Reservations are no longer available for this screening.');
         const screening = screenings[0];
@@ -85,7 +85,7 @@ async function create(user, screeningId, seatIds) {
             );
         }
         return { id };
-    }).catch((error) => {
+    }, `riocinemadb:screening:${screeningId}`).catch((error) => {
         if (error.code === 'ER_DUP_ENTRY') throw conflict('One or more selected seats are no longer available.');
         throw error;
     });

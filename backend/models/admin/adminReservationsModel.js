@@ -70,8 +70,8 @@ module.exports = {
                  FROM screenings s
                  JOIN auditoriums a ON a.id = s.auditorium_id
                  JOIN cinemas c ON c.id = a.cinema_id
-                 WHERE s.id = ? AND s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? HOUR) AND a.isOpen = TRUE AND c.isOpen = TRUE
-                 FOR UPDATE`, [input.screeningId, input.advanceReservation ? 2 : 0]
+                 WHERE s.id = ? AND s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? HOUR) AND a.isOpen = TRUE AND c.isOpen = TRUE`,
+                [input.screeningId, input.advanceReservation ? 2 : 0]
             );
             if (!screenings.length) throw conflict('That screening is no longer available.');
             const screening = screenings[0];
@@ -123,7 +123,7 @@ module.exports = {
                 );
             }
             return { id };
-        }).catch((error) => {
+        }, `riocinemadb:screening:${input.screeningId}`).catch((error) => {
             if (error.code === 'ER_DUP_ENTRY') throw conflict('One or more selected seats are no longer available.');
             throw error;
         });
@@ -131,15 +131,24 @@ module.exports = {
     async markPaid(kind, id, expectedAmountCents, dbPool = pools.admin) {
         return transaction(dbPool, 'Reservation', async (connection) => {
             const [rows] = kind === 'booking'
-                ? await connection.execute(`SELECT b.status, b.screening_id AS screeningId,
-                    (b.advance_reservation AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS deadlinePassed
-                    FROM ticket_bookings b JOIN screenings s ON s.id = b.screening_id WHERE b.id = ? FOR UPDATE`, [id])
+                ? await connection.execute(`SELECT status, screening_id AS screeningId,
+                    advance_reservation AS advanceReservation
+                    FROM ticket_bookings WHERE id = ? FOR UPDATE`, [id])
                 : await connection.execute('SELECT isPaid, screening_id AS screeningId FROM reservations WHERE id = ? AND booking_id IS NULL FOR UPDATE', [id]);
             if (!rows.length) return null;
             if (kind === 'booking' ? rows[0].status !== 'unpaid' : Boolean(rows[0].isPaid)) {
                 throw conflict('This reservation is no longer unpaid. Reload and review its status.');
             }
-            if (rows[0].deadlinePassed) throw conflict('The reservation payment deadline has passed.');
+            if (kind === 'booking' && rows[0].advanceReservation) {
+                const [deadlines] = await connection.execute(
+                    `SELECT date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR) AS deadlinePassed
+                     FROM screenings WHERE id = ?`,
+                    [rows[0].screeningId]
+                );
+                if (!deadlines.length || deadlines[0].deadlinePassed) {
+                    throw conflict('The reservation payment deadline has passed.');
+                }
+            }
 
             let seatCount = 1;
             if (kind === 'booking') {
@@ -153,7 +162,7 @@ module.exports = {
             }
             const [prices] = await connection.execute(
                 `SELECT m.price FROM screenings s JOIN movies m ON m.id = s.movie_id
-                 WHERE s.id = ? FOR SHARE`, [rows[0].screeningId]
+                 WHERE s.id = ?`, [rows[0].screeningId]
             );
             if (!prices.length) throw conflict('The screening no longer exists.');
             const totalAmountCents = priceToCents(prices[0].price) * seatCount;
