@@ -512,14 +512,6 @@
   overflow-wrap: anywhere;
 }
 
-.employee-ticket-receipt__qr {
-  display: block;
-  width: 112px;
-  height: 112px;
-  padding: 10px;
-  background: #fff;
-}
-
 @media (max-width: 700px) {
   .employee-desk__header,
   .employee-view-header,

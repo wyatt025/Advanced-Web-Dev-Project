@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import QRCode from 'react-qr-code'
 import { logout } from '../api/authApi.js'
 import {
   cancelEmployeeReservation,
@@ -285,12 +284,11 @@ export default function EmployeeDashboard({ onSessionChange }) {
           <div><dt>Auditorium</dt><dd>{item.auditorium || 'Details unavailable'}</dd></div>
           <div><dt>Seats</dt><dd>{summarizeReservationSeats(item.seats)}</dd></div>
           <div><dt>Reference</dt><dd><code>{item.id}</code></dd></div>
-          <div><dt>Total paid</dt><dd>{item.totalAmountCents == null
-            ? 'Unavailable'
+          <div><dt>Total paid</dt><dd>{!Number.isSafeInteger(item.totalAmountCents) || item.totalAmountCents <= 0
+            ? ''
             : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' })
               .format(item.totalAmountCents / 100)}</dd></div>
         </dl>
-        <QRCode className="employee-ticket-receipt__qr" value={String(item.id)} />
       </section>}
       {!isTicket && <div className="employee-card__actions">
         {item.status === 'unpaid' && <button className="employee-button employee-button--primary"
