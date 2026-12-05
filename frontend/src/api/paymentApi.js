@@ -1,10 +1,12 @@
-const API_URL = import.meta.env.VITE_API_URL || '';
+import { selectionHeaders } from './seatSelectionApi.js';
 
-export async function startCheckout(payload) {
+const API_URL = import.meta.env?.VITE_API_URL || '';
+
+export async function startCheckout(payload, selection = null) {
   const res = await fetch(API_URL + '/api/checkout-sessions', {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...selectionHeaders(selection) },
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => null);

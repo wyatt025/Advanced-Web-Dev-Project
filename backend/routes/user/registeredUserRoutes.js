@@ -4,11 +4,15 @@ const userModel = require('../../models/user/registeredUserModel');
 const reservations = require('../../models/user/userReservationsModel');
 const { emailAddress } = require('../../helpers/validation/emailAddress');
 const { MAX_CUSTOMER_SEATS } = require('../../helpers/payments/paymentSeats');
+const { selectionFromRequest } = require('../../helpers/payments/selectionRequest');
 
 function reservationError(res, error) {
     if (error.code === 'ACTIVE_CUSTOMER_BOOKING') return res.status(409).json({ error: error.message, code: error.code });
     if (error.code === 'ACCOUNT_UNAVAILABLE') return res.status(401).json({ error: error.message });
     if (error.code === 'RESERVATION_CONFLICT') return res.status(409).json({ error: error.message });
+    if (['SELECTION_UNAVAILABLE', 'SELECTION_EXPIRED', 'SELECTION_CONFLICT', 'SEAT_UNAVAILABLE'].includes(error.code)) {
+        return res.status(409).json({ error: error.message, code: error.code });
+    }
     if (error.code === 'INVALID_SEATS') return res.status(400).json({ error: error.message });
     console.error('User reservation failed:', error.code || 'UNKNOWN_ERROR');
     return res.status(500).json({ error: 'Could not manage your reservation.' });
@@ -37,7 +41,7 @@ userRouter.post('/reservations', async (req, res) => {
         return res.status(400).json({ error: `Choose a screening and between 1 and ${MAX_CUSTOMER_SEATS} seats.` });
     }
     if (!emailAddress(req.user.email)) return res.status(400).json({ error: 'Your account needs a valid email address.' });
-    try { return res.status(201).json(await reservations.create(req.user, screeningId, seatIds)); }
+    try { return res.status(201).json(await reservations.create(req.user, screeningId, seatIds, selectionFromRequest(req))); }
     catch (error) { return reservationError(res, error); }
 });
 

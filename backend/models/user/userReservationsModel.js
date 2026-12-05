@@ -3,6 +3,7 @@ const pools = require('../../config/database');
 const { transaction } = require('../../helpers/database/transaction');
 const { normalizeSeatIds, validateCustomerSeatCount } = require('../../helpers/payments/paymentSeats');
 const { checkCustomerBookingLimits } = require('../../helpers/payments/customerBookingLimits');
+const seatSelection = require('../payments/seatSelectionModel');
 
 function conflict(message) {
     const error = new Error(message);
@@ -35,7 +36,7 @@ async function list(userId) {
     }));
 }
 
-async function create(user, screeningId, seatIds) {
+async function create(user, screeningId, seatIds, selection = null) {
     validateCustomerSeatCount(seatIds);
     return transaction(pools.auth, 'User reservation', async (connection) => {
         await checkCustomerBookingLimits(connection, user.id, true);
@@ -50,9 +51,11 @@ async function create(user, screeningId, seatIds) {
         if (!screenings.length) throw conflict('Reservations are no longer available for this screening.');
         const screening = screenings[0];
         const seats = normalizeSeatIds(seatIds, screening.seatCapacity, screening.accessibleSeatCount);
+        if (selection) await seatSelection.consume(connection, { ...selection, screeningId, seatIds: seats });
         await connection.execute(
             `UPDATE ticket_bookings SET status = 'expired'
              WHERE screening_id = ? AND status = 'pending_payment' AND advance_reservation = FALSE
+               AND stripe_recovery_required = FALSE
                AND hold_expires_at <= UTC_TIMESTAMP()`,
             [screeningId]
         );

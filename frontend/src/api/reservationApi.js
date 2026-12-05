@@ -1,3 +1,5 @@
+import { selectionHeaders } from './seatSelectionApi.js'
+
 async function userRequest(path = '', options = {}) {
   const response = await fetch(`/api/user${path}`, {
     cache: 'no-store',
@@ -15,9 +17,9 @@ async function userRequest(path = '', options = {}) {
 }
 
 export const getReservations = (signal) => userRequest('/reservations', { signal })
-export const createReservation = (screeningId, seatIds) => userRequest('/reservations', {
+export const createReservation = (screeningId, seatIds, selection = null) => userRequest('/reservations', {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
+  headers: { 'Content-Type': 'application/json', ...selectionHeaders(selection) },
   body: JSON.stringify({ screeningId, seatIds }),
 })
 export const cancelReservation = (id) => userRequest(`/reservations/${encodeURIComponent(id)}`, { method: 'DELETE' })

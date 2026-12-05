@@ -50,6 +50,7 @@ process.env.STRIPE_WEBHOOK_SECRET = 'whsec_placeholder';
 process.env.PUBLIC_URL = 'https://rio.example';
 process.env.FRONTEND_ORIGIN = 'https://rio.example';
 process.env.JWT_SECRET = 'stripe-test-secret';
+process.env.SEAT_SELECTION_HOLDS_ENABLED = 'false';
 
 const signatureStripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const checkoutCalls = [];
@@ -110,6 +111,12 @@ const stripeClient = {
 const stripeRouter = require('../routes/payments/stripeRoutes').createStripeRouter({
     model: paymentModel,
     stripeClient,
+    ticketRecoveryModel: {
+        async applySession(bookingId, session) {
+            checkoutCalls.push({ bookingId, sessionId: session.id });
+            return { outcome: 'open' };
+        },
+    },
     reservationCheckoutEnabled: () => false,
 });
 const app = express();
@@ -177,6 +184,9 @@ test('creates a temporary database hold under a screening lock before checkout',
     const bookingInsert = modelCalls.find((call) => call.sql?.includes('INSERT INTO ticket_bookings'));
     assert.equal(bookingInsert.params[2], 23);
     assert.equal(bookingInsert.params[4], 2500);
+    assert.ok(bookingInsert.sql.includes('stripe_recovery_required'));
+    assert.equal(bookingInsert.params[6], '[1,2]');
+    assert.ok(expireCheckouts.sql.includes('stripe_recovery_required = FALSE'));
     const reservationInserts = modelCalls.filter((call) => call.sql?.includes('INSERT INTO reservations'));
     assert.equal(reservationInserts.length, 2);
     assert.equal(reservationInserts[0].params[2], 23);
@@ -203,9 +213,33 @@ test('customer checkouts limit seats and block an active checkout across screeni
     assert.ok(userLock < check);
     assert.ok(modelCalls[userLock].sql.includes('FOR UPDATE'));
     assert.ok(!modelCalls[check].sql.includes('screening_id'));
-    assert.ok(modelCalls[check].sql.includes('(advance_reservation = TRUE OR hold_expires_at > UTC_TIMESTAMP())'));
+    assert.ok(modelCalls[check].sql.includes('(advance_reservation = TRUE OR stripe_recovery_required = TRUE OR hold_expires_at > UTC_TIMESTAMP())'));
     assert.equal(modelCalls.some((call) => call.sql?.startsWith('INSERT INTO ticket_bookings')), false);
     assert.ok(modelCalls.includes('rollback'));
+});
+
+test('checkout consumes selection holds inside the booking transaction', async () => {
+    modelCalls.length = 0;
+    modelQueryHandler = async (sql) => {
+        if (sql.startsWith('SELECT id FROM screenings')) return [[{ id: 8 }]];
+        if (sql.includes('SELECT s.id, s.auditorium_id')) {
+            return [[{ id: 8, auditoriumId: 4, title: 'Movie', price: '12.50', seatCapacity: 18, accessibleSeatCount: 2 }]];
+        }
+        if (sql.startsWith('SELECT screening_id AS screeningId, state')) {
+            return [[{ screeningId: 8, state: 'open', active: 1 }]];
+        }
+        if (sql.startsWith('SELECT seatNumber FROM seat_selection_holds')) return [[{ seatNumber: 1 }, { seatNumber: 2 }]];
+        if (sql.includes('SELECT seatNumber FROM v_taken_seats')) return [[]];
+        return [{ affectedRows: 1 }];
+    };
+    await paymentModelDb.createPendingBooking({
+        id: 'booking', screeningId: 8, seatIds: [1, 2], email: 'buyer@example.com',
+        checkoutExpiresAt: 1800000000, selection: { id: 'selection', token: 'a'.repeat(64) },
+    });
+    const consume = modelCalls.findIndex((call) => call.sql?.startsWith("UPDATE seat_selection_sessions SET state = 'consumed'"));
+    const booking = modelCalls.findIndex((call) => call.sql?.startsWith('INSERT INTO ticket_bookings'));
+    assert.ok(consume >= 0 && consume < booking);
+    assert.ok(modelCalls.indexOf('commit') > booking);
 });
 
 test('checkout cleanup releases seats only when an ordinary pending booking was cancelled', async () => {
@@ -478,6 +512,32 @@ test('paid events for missing bookings are not silently acknowledged', async () 
     assert.ok(modelCalls.includes('rollback'));
 });
 
+test('checkout requires a selection secret when holds are enabled', async (t) => {
+    const previous = process.env.SEAT_SELECTION_HOLDS_ENABLED;
+    process.env.SEAT_SELECTION_HOLDS_ENABLED = 'true';
+    t.after(() => {
+        if (previous === undefined) delete process.env.SEAT_SELECTION_HOLDS_ENABLED;
+        else process.env.SEAT_SELECTION_HOLDS_ENABLED = previous;
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const url = `http://127.0.0.1:${server.address().port}/checkout-sessions`;
+    const headers = { 'Content-Type': 'application/json', Origin: process.env.FRONTEND_ORIGIN };
+    const body = JSON.stringify({ screeningId: 8, seatIds: [1], email: 'buyer@example.com' });
+    pendingBookings.length = 0;
+    const missing = await fetch(url, { method: 'POST', headers, body });
+    assert.equal(missing.status, 409);
+    assert.equal((await missing.json()).code, 'SELECTION_UNAVAILABLE');
+    assert.equal(pendingBookings.length, 0);
+    const selection = { id: 'a7e4f8e1-0ab3-4f90-b8d2-70a6e45111e8', token: 'a'.repeat(64) };
+    const response = await fetch(url, { method: 'POST', body, headers: {
+        ...headers, 'x-seat-selection-id': selection.id, 'x-seat-selection-token': selection.token,
+    } });
+    assert.equal(response.status, 201);
+    assert.deepEqual(pendingBookings[0].selection, selection);
+});
+
 test('starts checkout from a real screening id and persists the generated session reference', async (t) => {
     checkoutCalls.length = 0;
     pendingBookings.length = 0;
@@ -681,4 +741,97 @@ test('verifies raw webhook signatures and delegates event idempotency', async (t
     assert.deepEqual(await webhook.json(), { received: true });
     const duplicate = await sendWebhook();
     assert.deepEqual(await duplicate.json(), { received: true, duplicate: true });
+});
+
+test('uncertain ticket checkout creation retains its booking and returns a reference', async (t) => {
+    let cancelled = false;
+    let parameters;
+    const router = require('../routes/payments/stripeRoutes').createStripeRouter({
+        originCheck: (_req, _res, next) => next(),
+        authenticateOptional: (_req, _res, next) => next(),
+        model: {
+            async createPendingBooking(input) {
+                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250 };
+            },
+            async cancelBooking() { cancelled = true; },
+        },
+        stripeClient: { checkout: { sessions: {
+            async create(payload, options) {
+                parameters = { payload, options };
+                throw Object.assign(new Error('Network timeout'), { code: 'ETIMEDOUT' });
+            },
+        } } },
+    });
+    const isolated = express(); isolated.use(router);
+    const server = isolated.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/checkout-sessions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ screeningId: 8, seatIds: [1], email: 'buyer@example.com' }),
+    });
+    const data = await response.json();
+    assert.equal(response.status, 503);
+    assert.equal(data.code, 'PAYMENT_RECONCILIATION_REQUIRED');
+    assert.equal(parameters.payload.metadata.bookingId, data.bookingId);
+    assert.equal(parameters.payload.metadata.ticketCheckoutRecovery, '1');
+    assert.equal(parameters.options.idempotencyKey, data.bookingId);
+    assert.equal(cancelled, false);
+});
+
+test('database failure after Stripe creates a checkout never releases its seats', async (t) => {
+    let cancelled = false;
+    const router = require('../routes/payments/stripeRoutes').createStripeRouter({
+        originCheck: (_req, _res, next) => next(),
+        authenticateOptional: (_req, _res, next) => next(),
+        model: {
+            async createPendingBooking(input) {
+                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250 };
+            },
+            async cancelBooking() { cancelled = true; },
+        },
+        ticketRecoveryModel: { async applySession() { throw new Error('Database connection lost'); } },
+        stripeClient: { checkout: { sessions: {
+            async create() { return { id: 'cs_test', status: 'open', url: 'https://checkout.stripe.test/session' }; },
+        } } },
+    });
+    const isolated = express(); isolated.use(router);
+    const server = isolated.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/checkout-sessions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ screeningId: 8, seatIds: [1], email: 'buyer@example.com' }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'PAYMENT_RECONCILIATION_REQUIRED');
+    assert.equal(cancelled, false);
+});
+
+test('ticket webhooks retrieve Stripe state instead of applying stale event data', async (t) => {
+    const actions = [];
+    const event = {
+        type: 'checkout.session.expired',
+        data: { object: { id: 'cs_test', metadata: { bookingId: 'booking', ticketCheckoutRecovery: '1' } } },
+    };
+    const router = require('../routes/payments/stripeRoutes').createStripeRouter({
+        model: { async processStripeEvent() { throw new Error('Legacy path must not run'); } },
+        ticketRecoveryModel: {
+            async getBooking(id) { actions.push(['get', id]); return { id, sessionId: 'cs_test' }; },
+            async applySession(id, session) { actions.push(['apply', id, session.status]); return { outcome: 'paid' }; },
+        },
+        stripeClient: {
+            webhooks: { constructEvent: () => event },
+            checkout: { sessions: { async retrieve(id) { actions.push(['retrieve', id]); return { id, status: 'complete' }; } } },
+        },
+    });
+    const isolated = express(); isolated.use(router);
+    const server = isolated.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/stripe/webhook`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Stripe-Signature': 'test' }, body: '{}',
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(actions, [['get', 'booking'], ['retrieve', 'cs_test'], ['apply', 'booking', 'complete']]);
 });

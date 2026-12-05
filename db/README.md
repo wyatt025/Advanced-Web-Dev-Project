@@ -73,8 +73,7 @@ Apply `migrations/20261205_reservation_payment_hold.sql` after the employee
 screening seats migration before deploying the new backend. It creates the
 payment-attempt table and grants the auth role access. Pending
 advance-reservation seats remain unavailable regardless of the checkout hold
-timer; ordinary ticket checkout holds still expire as before. Screenings with
-a pending advance-reservation payment cannot be changed or deleted, and their
+timer. Screenings with a pending advance-reservation payment cannot be changed or deleted, and their
 movies cannot be deleted. Unresolved payments require reconciliation.
 Paid events for missing bookings, late reservation payments, or additional
 payments against an already-paid reservation are logged as reconciliation
@@ -85,11 +84,35 @@ advance reservation across all screenings; an unpaid reservation does not
 prevent a ticket checkout, but an active checkout prevents starting another
 checkout or reservation. An ordinary ticket checkout that expires without
 payment no longer blocks a new transaction; a pending advance-reservation
-payment remains blocked until its outcome is resolved. Guest checkout has the six-seat limit but does not
+payment remains blocked until its outcome is resolved. New ordinary checkout
+holds also remain blocked until Stripe confirms an outcome after applying the
+ticket checkout recovery migration below. Guest checkout has the six-seat limit but does not
 yet limit the number of simultaneous checkouts. Admin-created bookings are not
 subject to these customer limits.
 Pending-payment checkout bookings cannot be deleted from the admin interface.
 Deleting a paid booking does not issue a refund or notify the customer.
+
+## Seat selection holds and ticket checkout recovery
+
+`migrations/20261205_seat_selection_holds.sql` creates the selection-session
+and hold tables and adds unexpired selection holds to `v_taken_seats`. Apply it
+after `20261205_reservation_payment_hold.sql`, followed by
+`migrations/20261206_ticket_checkout_recovery.sql`, before deploying the new
+backend. The second migration is required even if selection holds are disabled.
+Both the backend `SEAT_SELECTION_HOLDS_ENABLED` and frontend build-time
+`VITE_SEAT_SELECTION_HOLDS_ENABLED` flags are enabled by default. To disable
+the feature, set both flags to `false` and rebuild the frontend. The frontend
+and backend flags must match: enabling
+only one breaks seat selection or checkout. When enabled, checkout and
+reservation requests require a selection-session ID and secret and transfer
+the held seats within their booking transaction. Reloading a ticket page in
+the same tab restores its session and original deadline. Leaving through the
+movie link cancels the hold; other departures leave seats held until the
+15-minute expiry. Expired and consumed session rows currently require periodic
+database cleanup. This migration alone does not enable the timer.
+New ordinary ticket checkout holds remain active until Stripe confirms payment
+or expiry; unresolved sessions need staff reconciliation. See the backend
+README for recovery commands and limitations.
 
 # Employee desk
 

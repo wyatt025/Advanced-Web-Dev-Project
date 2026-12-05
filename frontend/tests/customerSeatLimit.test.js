@@ -11,10 +11,14 @@ test('customer seat selection stops at six but allows removing and replacing sea
   assert.deepEqual(toggleCustomerSeat(seats, 7), [1, 3, 4, 5, 6, 7])
 })
 
-test('detects gaps only within a row and accounts for the skipped seat number', () => {
+test('detects seat gaps and selections across rows, accounting for the skipped seat number', () => {
   assert.equal(leavesSeatGap([1, 3]), true)
   assert.equal(leavesSeatGap([1, 2, 3]), false)
-  assert.equal(leavesSeatGap([10, 11]), false)
+  assert.equal(leavesSeatGap([10, 11]), true)
   assert.equal(leavesSeatGap([12, 14]), false)
   assert.equal(leavesSeatGap([12, 15]), true)
+  assert.equal(leavesSeatGap([1, 21]), true)
+  assert.equal(leavesSeatGap([11, 12, 14]), false)
+  assert.equal(leavesSeatGap([]), false)
+  assert.equal(leavesSeatGap([10]), false)
 })

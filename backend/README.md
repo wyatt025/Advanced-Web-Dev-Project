@@ -82,3 +82,48 @@ change. If no session can be identified or the result remains uncertain, do
 not release the seats or create another session: investigate manually with
 Stripe. No retry of an uncertain session creation is attempted, including
 after Stripe's idempotency retention period.
+
+## Ordinary ticket checkout recovery
+
+Apply `db/migrations/20261205_seat_selection_holds.sql`, then
+`db/migrations/20261206_ticket_checkout_recovery.sql`, before deploying this
+backend, even if the seat-selection timer is disabled. The second migration
+adds a recovery marker and updates the taken-seat view. New ticket checkouts
+keep their seats while payment is unresolved; existing bookings without the
+marker continue to use their old expiry behavior.
+
+The booking and its seats are recorded before calling Stripe. Webhooks retrieve
+the current Stripe session and verify its booking reference, session ID, amount
+and currency before confirming payment or releasing an expired session. An
+uncertain response retains the booking and displays a reference for staff;
+customers should contact the cinema rather than retry an uncertain payment.
+Stripe must send checkout completed, expired, asynchronous success and
+asynchronous failure events. Completed-but-unpaid sessions remain held for
+manual review, including asynchronous payment failures.
+
+For recovery, from the backend directory with the database credentials and
+`STRIPE_SECRET_KEY` configured:
+
+```
+node scripts/reconcileTicketCheckouts.js --all
+node scripts/reconcileTicketCheckouts.js --booking BOOKING_ID
+node scripts/reconcileTicketCheckouts.js --booking BOOKING_ID --session STRIPE_SESSION_ID
+```
+
+These commands **expire open Stripe sessions**, so don't run them routinely
+while customers may be paying. The script rechecks Stripe after expiring and
+exits nonzero for unresolved attempts. If the process stopped before storing
+the session ID, find it in the same Stripe account using its `bookingId`
+metadata and provide `--session`. If no matching session can be found, or a
+completed payment is still unresolved, investigate with Stripe before any
+manual change. The script never creates or retries a Stripe session. Missing
+or delayed webhooks leave seats held until reconciliation; monitor and resolve
+pending bookings. Legacy ordinary checkouts must be reconciled separately.
+
+The 15-minute selection feature is enabled by default. To disable it, set
+backend `SEAT_SELECTION_HOLDS_ENABLED=false` and build the frontend with
+`VITE_SEAT_SELECTION_HOLDS_ENABLED=false`; the two settings must match.
+For the production frontend Docker build, pass the latter as a build argument.
+The migration, simultaneous seat selection, webhooks, interruption and recovery
+have not yet been validated with real MySQL and Stripe test-mode credentials.
+There is not yet a rate limit on creating anonymous seat-selection sessions.
