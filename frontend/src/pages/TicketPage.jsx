@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { startCheckout } from '../api/paymentApi.js'
 import { createReservation } from '../api/reservationApi.js'
+import { cancelSelection, forgetSelection, loadSelection, updateSelection } from '../api/seatSelectionApi.js'
 import { getMovie } from '../api/moviesApi.js'
 import BuyTickets from './BuyTickets.jsx'
+import TicketNoticeDialog from '../components/TicketNoticeDialog.jsx'
 import { hasAvailableRegularSeat, regularSeats, MAX_CUSTOMER_SEATS, toggleCustomerSeat, leavesSeatGap } from '../utils/screeningAvailability.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
+import { formatSelectionTime, selectionDeadline } from '../utils/selectionTimer.js'
+import { selectionHoldsEnabled as isSelectionHoldsEnabled } from '../utils/selectionHoldsEnabled.js'
 import './TicketPage.css'
 
 const seatsPerRow = 10
+const selectionHoldsEnabled = isSelectionHoldsEnabled(import.meta.env.VITE_SEAT_SELECTION_HOLDS_ENABLED)
 
 function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) {
   const { movieId } = useParams()
+  const navigate = useNavigate()
   const requestKey = movieId
   const [movieResult, setMovieResult] = useState(null)
   const [booking, setBooking] = useState(null)
@@ -20,13 +26,58 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   const [isCheckingOut, setIsCheckingOut] = useState(false)
   const [reservationCreatedFor, setReservationCreatedFor] = useState(null)
   const [gapWarning, setGapWarning] = useState(false)
+  const [selection, setSelection] = useState(null)
+  const [selectionError, setSelectionError] = useState('')
+  const [timedOut, setTimedOut] = useState(false)
+  const [now, setNow] = useState(0)
+  const [holdUpdating, setHoldUpdating] = useState(false)
+  const holdBusy = useRef(false)
+  const movie = movieResult?.key === requestKey ? movieResult.movie : null
+  const restoredScreening = selection?.key === requestKey && selection.screeningId && movie
+    ? movie.screenings.find((item) => String(item.id) === String(selection.screeningId))
+    : null
   const currentBooking = booking?.key === requestKey
     ? booking
-    : { cinemaId: '', screeningId: '', seats: [] }
+    : restoredScreening
+      ? { cinemaId: String(restoredScreening.cinemaId), screeningId: String(restoredScreening.id), seats: selection.seatIds }
+      : { cinemaId: '', screeningId: '', seats: [] }
   const selectedCinemaId = currentBooking.cinemaId
   const selectedScreeningId = currentBooking.screeningId
   const selectedSeats = currentBooking.seats
-  const movie = movieResult?.key === requestKey ? movieResult.movie : null
+  useEffect(() => {
+    if (!selectionHoldsEnabled) return
+    const controller = new AbortController()
+    const requestedAt = Date.now()
+    loadSelection(movieId).then((loaded) => {
+      if (controller.signal.aborted) return
+      const deadline = selectionDeadline(loaded.expiresAt, loaded.serverNow, requestedAt)
+      if (deadline === null) {
+        setSelectionError('Could not read the selection deadline. Please reload the page.')
+        return
+      }
+      setNow(Date.now())
+      setSelection({ ...loaded, key: movieId, deadline })
+    }).catch((error) => {
+      if (controller.signal.aborted) return
+      if (error.code === 'SELECTION_EXPIRED') setTimedOut(true)
+      else setSelectionError(error.message || 'Could not start seat selection.')
+    })
+    return () => controller.abort()
+  }, [movieId])
+
+  useEffect(() => {
+    if (!selectionHoldsEnabled || !selection || selection.key !== requestKey) return
+    const timer = setInterval(() => {
+      const currentTime = Date.now()
+      setNow(currentTime)
+      if (!isCheckingOut && reservationCreatedFor !== requestKey && currentTime >= selection.deadline) {
+        setGapWarning(false)
+        setTimedOut(true)
+      }
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [selection, requestKey, isCheckingOut, reservationCreatedFor])
+
   useEffect(() => {
     const controller = new AbortController()
 
@@ -48,6 +99,31 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
 
   if (!currentResult) {
     return <main className="ticket-page" role="status">Loading movie...</main>
+  }
+
+  if (selectionHoldsEnabled && timedOut) {
+    return <main className="ticket-page">
+      <TicketNoticeDialog title="Session timed out" message="Your seat selection session has expired."
+        onDismiss={() => { forgetSelection(movieId); navigate(`/movies/${movieId}`) }} />
+    </main>
+  }
+
+  if (selectionHoldsEnabled && selectionError) {
+    return <main className="ticket-page" role="alert">
+      <p>{selectionError}</p><Link to={`/movies/${movieId}`}>Back to movie details</Link>
+    </main>
+  }
+
+  if (selectionHoldsEnabled && booking?.key !== requestKey && selection?.key === requestKey &&
+    selection.screeningId && movie && !restoredScreening) {
+    return <main className="ticket-page" role="alert">
+      <p>Your selected screening is no longer available.</p>
+      <Link to={`/movies/${movieId}`}>Back to movie details</Link>
+    </main>
+  }
+
+  if (selectionHoldsEnabled && (!selection || selection.key !== requestKey)) {
+    return <main className="ticket-page" role="status">Starting seat selection...</main>
   }
 
   if (currentResult.error) {
@@ -75,7 +151,8 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
     </main>
     )
   }
-  const availableScreenings = movie.screenings.filter(hasAvailableRegularSeat)
+  const availableScreenings = movie.screenings.filter((screening) =>
+    hasAvailableRegularSeat(screening) || (String(screening.id) === selectedScreeningId && selectedSeats.length > 0))
   const cinemas = [...new Map(
     availableScreenings.map((screening) => [screening.cinemaId, screening.cinema])
   )]
@@ -90,27 +167,60 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   const rows = Array.from({ length: rowCount }, (_, index) => rowCount - index)
   const accessibleSeatCount = selectedScreening?.accessibleSeatCount || 0
 
-  function toggleSeat(seat) {
-    if (!selectedScreening || selectedScreening.takenSeats.includes(seat)) return
+  async function toggleSeat(seat) {
+    if (holdBusy.current || isCheckingOut || !selectedScreening ||
+      (selectedScreening.takenSeats.includes(seat) && !selectedSeats.includes(seat))) return
     const nextSeats = toggleCustomerSeat(selectedSeats, seat)
     if (!nextSeats) {
       setCheckoutError(`You can select up to ${MAX_CUSTOMER_SEATS} seats per checkout or reservation.`)
       return
     }
     setCheckoutError('')
-    if (!leavesSeatGap(selectedSeats) && leavesSeatGap(nextSeats)) setGapWarning(true)
-    if (!leavesSeatGap(nextSeats)) setGapWarning(false)
+    holdBusy.current = true
+    setHoldUpdating(true)
+    try {
+      if (selectionHoldsEnabled) {
+        await updateSelection(selection, selectedScreeningId, nextSeats)
+        if (nextSeats.length < selectedSeats.length) {
+          const latestMovie = await getMovie(movieId)
+          setMovieResult({ key: requestKey, movie: latestMovie })
+        }
+      }
+      if (!leavesSeatGap(selectedSeats) && leavesSeatGap(nextSeats)) setGapWarning(true)
+      if (!leavesSeatGap(nextSeats)) setGapWarning(false)
+      setBooking({ key: requestKey, cinemaId: selectedCinemaId, screeningId: selectedScreeningId, seats: nextSeats })
+    } catch (error) {
+      if (error.code === 'SELECTION_EXPIRED') setTimedOut(true)
+      else setSelectionError(`${error.message} Reload the page to check your held seats.`)
+    } finally {
+      holdBusy.current = false
+      setHoldUpdating(false)
+    }
+  }
 
-    setBooking({
-      key: requestKey,
-      cinemaId: selectedCinemaId,
-      screeningId: selectedScreeningId,
-      seats: nextSeats,
-    })
+  async function changeScreening(cinemaId, screeningId) {
+    if (holdBusy.current || isCheckingOut) return
+    holdBusy.current = true
+    setHoldUpdating(true)
+    try {
+      if (selectionHoldsEnabled && selectedSeats.length) {
+        await updateSelection(selection, selectedScreeningId, [])
+        const latestMovie = await getMovie(movieId)
+        setMovieResult({ key: requestKey, movie: latestMovie })
+      }
+      setGapWarning(false)
+      setBooking({ key: requestKey, cinemaId, screeningId, seats: [] })
+    } catch (error) {
+      if (error.code === 'SELECTION_EXPIRED') setTimedOut(true)
+      else setSelectionError(`${error.message} Reload the page to check your held seats.`)
+    } finally {
+      holdBusy.current = false
+      setHoldUpdating(false)
+    }
   }
 
   async function handleCheckout() {
-    if (!selectedScreening || !selectedSeats.length) return
+    if (holdBusy.current || !selectedScreening || !selectedSeats.length) return
     setCheckoutError('')
     setIsCheckingOut(true)
 
@@ -124,9 +234,18 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
       } else {
         checkoutRequest.email = email
       }
-      const { url } = await startCheckout(checkoutRequest)
+      const { url } = await startCheckout(checkoutRequest, selectionHoldsEnabled ? selection : null)
+      if (selectionHoldsEnabled) forgetSelection(movieId)
       window.location.assign(url)
     } catch (error) {
+      if (selectionHoldsEnabled && error.code === 'SELECTION_EXPIRED') {
+        setTimedOut(true)
+        return
+      }
+      if (selectionHoldsEnabled && error.status !== 401 && error.code !== 'ACTIVE_CUSTOMER_BOOKING') {
+        setSelectionError(`${error.message} Reload the page to check your selection before trying again.`)
+        return
+      }
       if (error.status === 401) {
         onSessionChange(null)
         setCheckoutError('Your session is no longer valid. Enter an email to continue as a guest or sign in again.')
@@ -153,13 +272,22 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   }
 
   async function handleReserve() {
-    if (!selectedScreening || !selectedSeats.length) return
+    if (holdBusy.current || !selectedScreening || !selectedSeats.length) return
     setCheckoutError('')
     setIsCheckingOut(true)
     try {
-      await createReservation(Number(selectedScreening.id), selectedSeats)
+      await createReservation(Number(selectedScreening.id), selectedSeats, selectionHoldsEnabled ? selection : null)
+      if (selectionHoldsEnabled) forgetSelection(movieId)
       setReservationCreatedFor(requestKey)
     } catch (error) {
+      if (selectionHoldsEnabled && error.code === 'SELECTION_EXPIRED') {
+        setTimedOut(true)
+        return
+      }
+      if (selectionHoldsEnabled && error.status !== 401 && error.code !== 'ACTIVE_CUSTOMER_BOOKING') {
+        setSelectionError(`${error.message} Reload the page to check your selection before trying again.`)
+        return
+      }
       if (error.status === 401) {
         onSessionChange(null)
         setCheckoutError('Your session expired. Sign in again to reserve seats.')
@@ -190,13 +318,23 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
 
   return (
     <main className="ticket-page">
-      {gapWarning && leavesSeatGap(selectedSeats) && <aside className="ticket-gap-notice" aria-label="Seat selection request">
-        <p role="status">To avoid inconvenience, please do not leave a gap between selected seats.</p>
-        <button type="button" onClick={() => setGapWarning(false)}>Okay</button>
-      </aside>}
+      {selectionHoldsEnabled && <div className="ticket-selection-timer" role="timer">
+        Time remaining: {formatSelectionTime(selection.deadline, now)}
+      </div>}
+      {gapWarning && leavesSeatGap(selectedSeats) && <TicketNoticeDialog
+        title="Seat selection request"
+        message="To avoid inconvenience, please select adjacent seats in the same row."
+        onDismiss={() => setGapWarning(false)}
+      />}
       <Link
         className="ticket-page__back"
         to={`/movies/${movie.id}`}
+        onClick={() => {
+          if (selectionHoldsEnabled) {
+            cancelSelection(selection).catch((error) => console.error('Could not release seat selection:', error.message))
+            forgetSelection(movieId)
+          }
+        }}
       >
         Back to {movie.title}
       </Link>
@@ -219,12 +357,8 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
                 type="button"
                 className={`ticket-times__button${selectedCinemaId === String(id) ? ' is-selected' : ''}`}
                 aria-pressed={selectedCinemaId === String(id)}
-                onClick={() => setBooking({
-                  key: requestKey,
-                  cinemaId: String(id),
-                  screeningId: '',
-                  seats: [],
-                })}
+                disabled={holdUpdating || isCheckingOut}
+                onClick={() => changeScreening(String(id), '')}
               >
                 {name}
               </button>
@@ -246,14 +380,8 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
               className={`ticket-times__button${selectedScreeningId === String(screening.id) ? ' is-selected' : ''}`}
               type="button"
               aria-pressed={selectedScreeningId === String(screening.id)}
-              onClick={() => {
-                setBooking({
-                  key: requestKey,
-                  cinemaId: selectedCinemaId,
-                  screeningId: String(screening.id),
-                  seats: [],
-                })
-              }}
+              disabled={holdUpdating || isCheckingOut}
+              onClick={() => changeScreening(selectedCinemaId, String(screening.id))}
             >
               {formatScreeningDate(screening.date)} · {screening.auditorium}
             </button>
@@ -286,7 +414,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
                 <span className="ticket-seat-row__label" aria-hidden="true">{row}</span>
                 {seats.slice((rowPosition - 1) * seatsPerRow, rowPosition * seatsPerRow).map((seat) => {
                   const selected = selectedSeats.includes(seat)
-                  const reserved = selectedScreening.takenSeats.includes(seat)
+                  const reserved = selectedScreening.takenSeats.includes(seat) && !selected
 
                   return (
                     <button
@@ -295,7 +423,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
                       type="button"
                       aria-label={`Row ${row}, seat ${seat}${reserved ? ', reserved' : ''}`}
                       aria-pressed={selected}
-                      disabled={reserved}
+                      disabled={reserved || holdUpdating || isCheckingOut}
                       onClick={() => toggleSeat(seat)}
                     >
                       {seat}
@@ -362,12 +490,12 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
           accountLoading={sessionLoading}
           accountError={sessionError}
           onCheckout={handleCheckout}
-          isCheckingOut={isCheckingOut}
+          isCheckingOut={isCheckingOut || holdUpdating}
           error={checkoutError}
         />
         {session && !sessionLoading && !sessionError && <div>
           <button type="button" className="ticket-summary__continue"
-            disabled={!selectedScreening || !selectedSeats.length || isCheckingOut}
+            disabled={!selectedScreening || !selectedSeats.length || isCheckingOut || holdUpdating}
             onClick={handleReserve}>Reserve without paying</button>
           <p>Reservations must be paid before two hours prior to the screening.</p>
         </div>}

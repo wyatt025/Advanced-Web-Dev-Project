@@ -8,7 +8,7 @@ async function checkCustomerBookingLimits(connection, userId, creatingReservatio
     const [checkouts] = await connection.execute(
         `SELECT id FROM ticket_bookings
          WHERE user_id = ? AND status = 'pending_payment'
-           AND (advance_reservation = TRUE OR hold_expires_at > UTC_TIMESTAMP())
+           AND (advance_reservation = TRUE OR stripe_recovery_required = TRUE OR hold_expires_at > UTC_TIMESTAMP())
          LIMIT 1 FOR UPDATE`, [userId]
     );
     if (checkouts.length) {

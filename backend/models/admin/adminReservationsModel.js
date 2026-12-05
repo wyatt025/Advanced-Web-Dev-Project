@@ -84,6 +84,7 @@ module.exports = {
             await connection.execute(
                 `UPDATE ticket_bookings SET status = 'expired'
                  WHERE screening_id = ? AND status = 'pending_payment' AND advance_reservation = FALSE
+                   AND stripe_recovery_required = FALSE
                    AND hold_expires_at <= UTC_TIMESTAMP()`,
                 [input.screeningId]
             );

@@ -6,6 +6,8 @@ const { authenticate, optionalAuthenticate, requireRole } = require('../../middl
 const { HOLD_SECONDS, MAX_CUSTOMER_SEATS } = require('../../helpers/payments/paymentSeats');
 const { emailAddress } = require('../../helpers/validation/emailAddress');
 const { createReservationPaymentService } = require('../../services/reservationPaymentService');
+const { createTicketCheckoutRecoveryService } = require('../../services/ticketCheckoutRecoveryService');
+const { selectionFromRequest } = require('../../helpers/payments/selectionRequest');
 
 function createStripeRouter({
     model,
@@ -13,12 +15,14 @@ function createStripeRouter({
     authenticateOptional = optionalAuthenticate,
     stripeClient,
     reservationModel,
+    ticketRecoveryModel,
     reservationCheckoutEnabled = () => process.env.RESERVATION_CHECKOUT_ENABLED !== 'false',
 } = {}) {
     const router = express.Router();
     let client = stripeClient;
     let activeModel = model;
     let activeReservationModel = reservationModel;
+    let activeTicketRecoveryModel = ticketRecoveryModel;
 
     function getPaymentModel() {
         if (!activeModel) activeModel = require('../../models/payments/paymentModel');
@@ -38,6 +42,10 @@ function createStripeRouter({
     function getReservationPaymentService() {
         if (!activeReservationModel) activeReservationModel = require('../../models/payments/reservationPaymentModel');
         return createReservationPaymentService({ model: activeReservationModel, stripe: getStripeClient() });
+    }
+    function getTicketRecoveryModel() {
+        if (!activeTicketRecoveryModel) activeTicketRecoveryModel = require('../../models/payments/ticketCheckoutRecoveryModel');
+        return activeTicketRecoveryModel;
     }
     function checkoutConfigurationError() {
         return { error: 'Ticket checkout is not configured.' };
@@ -71,7 +79,7 @@ function createStripeRouter({
                 quantity: booking.seatIds.length,
             }],
             branding_settings: { display_name: 'Rio Cinema' },
-            metadata: { bookingId: booking.id },
+            metadata: { bookingId: booking.id, ticketCheckoutRecovery: '1' },
             expires_at: checkoutExpiresAt,
             success_url: `${origin}/success?booking_id=${encodeURIComponent(booking.id)}`,
             cancel_url: `${origin}/cancel?booking_id=${encodeURIComponent(booking.id)}`,
@@ -97,6 +105,16 @@ function createStripeRouter({
 
         try {
             const metadata = event.data && event.data.object && event.data.object.metadata;
+            if (metadata && metadata.ticketCheckoutRecovery === '1') {
+                if (!['checkout.session.completed', 'checkout.session.expired',
+                    'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'].includes(event.type)) {
+                    return res.json({ received: true });
+                }
+                await createTicketCheckoutRecoveryService({
+                    model: getTicketRecoveryModel(), stripe: getStripeClient(),
+                }).processEvent(event);
+                return res.json({ received: true });
+            }
             if (metadata && metadata.reservationPaymentAttemptId) {
                 if (!['checkout.session.completed', 'checkout.session.expired',
                     'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'].includes(event.type)) {
@@ -140,16 +158,14 @@ function createStripeRouter({
             });
         }
 
-        let checkoutUrl;
         let booking;
-        let stripe;
-        let checkoutSession;
         try {
-            stripe = getStripeClient();
+            const stripe = getStripeClient();
             const publicOrigin = getPublicOrigin();
             if (!publicOrigin) return res.status(503).json(checkoutConfigurationError());
             const bookingId = crypto.randomUUID();
             const checkoutExpiresAt = Math.floor(Date.now() / 1000) + HOLD_SECONDS;
+            const selection = selectionFromRequest(req);
             booking = await getPaymentModel().createPendingBooking({
                 id: bookingId,
                 screeningId,
@@ -157,36 +173,26 @@ function createStripeRouter({
                 userId,
                 email,
                 checkoutExpiresAt,
+                selection,
             });
 
-            checkoutSession = await stripe.checkout.sessions.create(
-                checkoutPayload(booking, email, publicOrigin, checkoutExpiresAt)
+            const checkoutSession = await stripe.checkout.sessions.create(
+                checkoutPayload(booking, email, publicOrigin, checkoutExpiresAt),
+                { idempotencyKey: booking.id }
             );
-
-            if (typeof checkoutSession.url !== 'string' || !checkoutSession.url) {
+            const result = await getTicketRecoveryModel().applySession(booking.id, checkoutSession);
+            if (result.outcome !== 'open' || typeof checkoutSession.url !== 'string' || !checkoutSession.url) {
                 throw new Error('Stripe did not return a Checkout URL.');
             }
-            checkoutUrl = checkoutSession.url;
-            await getPaymentModel().attachCheckoutSession(booking.id, checkoutSession.id);
-            return res.status(201).json({ url: checkoutUrl, bookingId: booking.id });
+            return res.status(201).json({ url: checkoutSession.url, bookingId: booking.id });
         } catch (error) {
             if (booking) {
-                let canReleaseHold = !checkoutSession;
-                if (stripe && checkoutSession && checkoutSession.status === 'open') {
-                    try {
-                        await stripe.checkout.sessions.expire(checkoutSession.id);
-                        canReleaseHold = true;
-                    } catch (expireError) {
-                        console.error('Could not expire failed Checkout Session:', expireError.code || 'UNKNOWN_ERROR');
-                    }
-                }
-                if (canReleaseHold) {
-                    try {
-                        await getPaymentModel().cancelBooking(booking.id);
-                    } catch (cleanupError) {
-                        console.error('Could not release failed checkout hold:', cleanupError.code || 'UNKNOWN_ERROR');
-                    }
-                }
+                console.error('Ticket checkout requires reconciliation:', booking.id, error.code || 'UNKNOWN_ERROR');
+                return res.status(503).json({
+                    error: `Checkout could not be confirmed. Contact the cinema with booking reference ${booking.id} before trying again.`,
+                    code: 'PAYMENT_RECONCILIATION_REQUIRED',
+                    bookingId: booking.id,
+                });
             }
 
             if (error.code === 'SCREENING_UNAVAILABLE') {
@@ -194,6 +200,9 @@ function createStripeRouter({
             }
             if (error.code === 'SEAT_UNAVAILABLE') {
                 return res.status(409).json({ error: error.message });
+            }
+            if (['SELECTION_UNAVAILABLE', 'SELECTION_EXPIRED', 'SELECTION_CONFLICT'].includes(error.code)) {
+                return res.status(409).json({ error: error.message, code: error.code });
             }
             if (error.code === 'ACTIVE_CUSTOMER_BOOKING') {
                 return res.status(409).json({ error: error.message, code: error.code });

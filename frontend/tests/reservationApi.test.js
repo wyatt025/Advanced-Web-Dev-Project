@@ -29,6 +29,7 @@ test('reservation checkout uses authenticated account endpoints and surfaces unc
       error: 'Payment could not be confirmed.', code: 'PAYMENT_RECONCILIATION_REQUIRED',
     }), { status: 503 })
   })
+
   assert.deepEqual(await getReservationCheckoutAvailability(), { enabled: true })
   assert.equal(fetchMock.mock.calls[0].arguments[0], '/api/user/reservation-checkout-availability')
   await assert.rejects(startReservationCheckout('booking/id'), {
@@ -39,4 +40,13 @@ test('reservation checkout uses authenticated account endpoints and surfaces unc
   await assert.rejects(cancelReservationCheckout('booking/id'), { status: 503 })
   assert.equal(fetchMock.mock.calls[2].arguments[0], '/api/user/reservations/booking%2Fid/checkout/cancel')
   assert.equal(fetchMock.mock.calls[2].arguments[1].credentials, 'same-origin')
+})
+
+test('reservation handoff includes selection credentials in headers, not the body', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 201 }))
+  await createReservation(8, [1, 2], { id: 'selection-id', token: 'secret' })
+  const options = fetchMock.mock.calls[0].arguments[1]
+  assert.equal(options.headers['x-seat-selection-id'], 'selection-id')
+  assert.equal(options.headers['x-seat-selection-token'], 'secret')
+  assert.deepEqual(JSON.parse(options.body), { screeningId: 8, seatIds: [1, 2] })
 })

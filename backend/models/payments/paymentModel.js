@@ -2,6 +2,7 @@ const pools = require('../../config/database');
 const { transaction } = require('../../helpers/database/transaction');
 const { HOLD_GRACE_SECONDS, normalizeSeatIds, priceToCents, validateCustomerSeatCount } = require('../../helpers/payments/paymentSeats');
 const { checkCustomerBookingLimits } = require('../../helpers/payments/customerBookingLimits');
+const seatSelection = require('./seatSelectionModel');
 
 async function expireUnpaidReservations(connection, bookingId) {
     await connection.execute(
@@ -18,6 +19,7 @@ async function expireStaleBookings(connection, screeningId) {
          WHERE screening_id = ?
            AND status = 'pending_payment'
            AND advance_reservation = FALSE
+           AND stripe_recovery_required = FALSE
            AND hold_expires_at <= UTC_TIMESTAMP()`,
         [screeningId]
     );
@@ -43,7 +45,7 @@ function formatUtcDateTime(epochSeconds) {
 }
 
 const paymentModel = {
-    createPendingBooking({ id, screeningId, seatIds, userId = null, email, checkoutExpiresAt }) {
+    createPendingBooking({ id, screeningId, seatIds, userId = null, email, checkoutExpiresAt, selection = null }) {
         validateCustomerSeatCount(seatIds);
         return transaction(pools.auth, 'Payment', async (connection) => {
             if (userId) await checkCustomerBookingLimits(connection, userId, false);
@@ -82,6 +84,7 @@ const paymentModel = {
             const amountCents = priceToCents(screening.price);
             const totalAmountCents = amountCents * seats.length;
 
+            if (selection) await seatSelection.consume(connection, { ...selection, screeningId, seatIds: seats });
             await expireStaleBookings(connection, screeningId);
 
             const placeholders = seats.map(() => '?').join(', ');
@@ -99,9 +102,10 @@ const paymentModel = {
             const holdExpiresAt = checkoutExpiresAt + HOLD_GRACE_SECONDS;
             await connection.execute(
                 `INSERT INTO ticket_bookings
-                    (id, screening_id, user_id, email, total_amount_cents, status, hold_expires_at)
-                 VALUES (?, ?, ?, ?, ?, 'pending_payment', ?)`,
-                [id, screeningId, userId, email, totalAmountCents, formatUtcDateTime(holdExpiresAt)]
+                    (id, screening_id, user_id, email, total_amount_cents, status, hold_expires_at,
+                     stripe_recovery_required, reserved_seats)
+                 VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, TRUE, ?)`,
+                [id, screeningId, userId, email, totalAmountCents, formatUtcDateTime(holdExpiresAt), JSON.stringify(seats)]
             );
 
             for (const seatNumber of seats) {
@@ -143,7 +147,8 @@ const paymentModel = {
         return transaction(pools.auth, 'Payment', async (connection) => {
             const [updated] = await connection.execute(
                 `UPDATE ticket_bookings SET status = 'cancelled'
-                 WHERE id = ? AND status = 'pending_payment' AND advance_reservation = FALSE`,
+                 WHERE id = ? AND status = 'pending_payment' AND advance_reservation = FALSE
+                   AND stripe_recovery_required = FALSE`,
                 [bookingId]
             );
             if (updated.affectedRows === 1) await expireUnpaidReservations(connection, bookingId);
@@ -158,6 +163,7 @@ const paymentModel = {
                  WHERE id = ?
                    AND status = 'pending_payment'
                    AND advance_reservation = FALSE
+                   AND stripe_recovery_required = FALSE
                    AND hold_expires_at <= UTC_TIMESTAMP()`,
                 [id]
             );
@@ -217,7 +223,8 @@ const paymentModel = {
 
             const [bookings] = await connection.execute(
                 `SELECT status, advance_reservation AS advanceReservation,
-                        stripe_payment_intent_id AS paymentIntentId
+                        stripe_payment_intent_id AS paymentIntentId,
+                        stripe_recovery_required AS recoveryRequired
                  FROM ticket_bookings WHERE id = ? FOR UPDATE`,
                 [bookingId]
             );
@@ -227,6 +234,9 @@ const paymentModel = {
             if (!bookings.length) {
                 if (isPaidEvent) throw new Error('Paid booking not found; manual payment reconciliation is required.');
                 return { duplicate: false };
+            }
+            if (bookings[0].recoveryRequired) {
+                throw new Error('Ticket payment requires verified Stripe reconciliation.');
             }
 
             if (isPaidEvent) {

@@ -24,8 +24,12 @@ const connection = {
         if (sql.includes('s.auditorium_id AS auditoriumId')) {
             return [[{ id: 8, auditoriumId: 4, seatCapacity: 20, accessibleSeatCount: 2 }]];
         }
+        if (sql.startsWith('SELECT seatNumber FROM seat_selection_holds')) return [[{ seatNumber: 1 }, { seatNumber: 2 }]];
         if (sql.startsWith('SELECT seatNumber')) return [taken ? [{ seatNumber: 1 }] : []];
         if (sql.startsWith('SELECT b.status')) return [booking];
+        if (sql.startsWith('SELECT screening_id AS screeningId, state')) {
+            return [[{ screeningId: 8, state: 'open', active: 1 }]];
+        }
         if (sql.startsWith('INSERT INTO ticket_bookings')) return [{ affectedRows: inserted }];
         return [{ affectedRows: 1 }];
     },
@@ -82,6 +86,20 @@ test('rolls back occupied seats and a deadline crossed during creation', async (
     calls = []; taken = false; inserted = 0;
     await assert.rejects(model.create({ id: 7, email: 'user@example.com' }, 8, [1]), { code: 'RESERVATION_CONFLICT' });
     assert.equal(calls.some((call) => call.sql?.startsWith('INSERT INTO reservations')), false);
+    assert.ok(calls.includes('rollback'));
+});
+
+test('transfers held seats to a reservation in the same transaction', async () => {
+    await model.create({ id: 7, email: 'user@example.com' }, 8, [1, 2], { id: 'selection', token: 'a'.repeat(64) });
+    const consume = calls.findIndex((call) => call.sql?.startsWith("UPDATE seat_selection_sessions SET state = 'consumed'"));
+    const createBooking = calls.findIndex((call) => call.sql?.startsWith('INSERT INTO ticket_bookings'));
+    assert.ok(consume >= 0 && consume < createBooking);
+    assert.ok(calls.indexOf('commit') > createBooking);
+    calls = [];
+    inserted = 0;
+    await assert.rejects(model.create({ id: 7, email: 'user@example.com' }, 8, [1, 2],
+        { id: 'selection', token: 'a'.repeat(64) }), { code: 'RESERVATION_CONFLICT' });
+    assert.ok(calls.some((call) => call.sql?.startsWith("UPDATE seat_selection_sessions SET state = 'consumed'")));
     assert.ok(calls.includes('rollback'));
 });
 

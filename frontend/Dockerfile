@@ -6,6 +6,8 @@ ARG NGINX_VERSION=alpine3.22
 
 # Use a lightweight Node.js image for building (customizable via ARG)
 FROM node:${NODE_VERSION} AS builder
+ARG VITE_SEAT_SELECTION_HOLDS_ENABLED
+ENV VITE_SEAT_SELECTION_HOLDS_ENABLED=${VITE_SEAT_SELECTION_HOLDS_ENABLED}
 
 # Set the working directory inside the container
 WORKDIR /app

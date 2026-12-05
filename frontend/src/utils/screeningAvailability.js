@@ -14,8 +14,8 @@ export function leavesSeatGap(seats, seatsPerRow = 10) {
   return positions.some(
     (position, index) =>
       index > 0 &&
-      position.row === positions[index - 1].row &&
-      position.column > positions[index - 1].column + 1,
+      (position.row !== positions[index - 1].row ||
+        position.column > positions[index - 1].column + 1),
   )
 }
 
