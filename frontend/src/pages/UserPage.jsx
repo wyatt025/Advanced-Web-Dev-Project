@@ -8,6 +8,8 @@ import {
   cancelReservationCheckout,
 } from '../api/reservationApi.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
+import { requiresAgeId } from '../utils/ageRating.js'
+import AgeIdNotice from '../components/AgeIdNotice.jsx'
 import './UserPage.css'
 
 function ticketReceiptText(ticket) {
@@ -21,6 +23,8 @@ function ticketReceiptText(ticket) {
     `Auditorium: ${ticket.auditoriumName}`,
     `Seats: ${ticket.seatIds.join(', ')}`,
     `Paid: €${(ticket.totalAmountCents / 100).toFixed(2)}`,
+    ...(requiresAgeId(ticket.movieRating)
+      ? [`Age rating ${ticket.movieRating}: Please bring ID to verify your age.`] : []),
   ].join('\n')
 }
 
@@ -197,6 +201,7 @@ function UserPage() {
                       <span>Seats: {ticket.seatIds.join(', ')}</span>
                       <span>€{(ticket.totalAmountCents / 100).toFixed(2)}</span>
                       <span>Paid: {formatScreeningDate(ticket.paidAt)}</span>
+                      <AgeIdNotice rating={ticket.movieRating} />
                       <button type="button" onClick={handlePrintTicket}>Print ticket</button>
                       <button type="button" onClick={() => handleDownloadTicket(ticket)}>Download receipt</button>
                     </div>

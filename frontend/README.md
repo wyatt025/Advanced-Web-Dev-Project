@@ -13,6 +13,12 @@ This template provides a minimal setup to get React working in Vite with HMR and
 - `tests/` contains frontend utility tests, which can be run from this
   folder with `node --test`.
 
+The bring-ID notice appears for numeric age ratings of 18 or higher, including
+`18`, `18+`, and `K-18`. Since the age-rating field is free text, other labels
+such as `R`, `NC-17`, and `N/A` are not inferred to mean 18+. Use a supported
+numeric rating when the notice is required. The current movie rating is used
+on the movie page, ticket receipt, and account receipts.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)

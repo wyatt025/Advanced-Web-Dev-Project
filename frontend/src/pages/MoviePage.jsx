@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getMovie } from '../api/moviesApi.js'
+import AgeIdNotice from '../components/AgeIdNotice.jsx'
 import './MoviePage.css'
 
 function MoviePage() {
@@ -69,12 +70,15 @@ function MoviePage() {
             {movie.rating && <span>Age rating: {movie.rating}</span>}
           </div>
           {!movie.comingSoon && (
-          <Link
-            className="movie-detail__ticket-button"
-            to={`/movies/${movie.id}/tickets`}
-          >
-            Buy a ticket
-          </Link>
+          <div className="movie-detail__purchase">
+            <Link
+              className="movie-detail__ticket-button"
+              to={`/movies/${movie.id}/tickets`}
+            >
+              Buy a ticket
+            </Link>
+            <AgeIdNotice rating={movie.rating} />
+          </div>
           )}
           {movie.plot && (
             <div className="movie-detail__section">

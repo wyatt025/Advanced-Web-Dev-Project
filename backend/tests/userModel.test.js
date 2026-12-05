@@ -10,6 +10,7 @@ const registeredRows = {
             totalAmountCents: 2500,
             paidAt: '2026-11-30T12:00:00.000Z',
             movieTitle: 'Example Movie',
+            movieRating: 'K-18',
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
             auditoriumName: 'Auditorium 1',
@@ -20,6 +21,7 @@ const registeredRows = {
             totalAmountCents: 2500,
             paidAt: '2026-11-30T12:00:00.000Z',
             movieTitle: 'Example Movie',
+            movieRating: 'K-18',
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
             auditoriumName: 'Auditorium 1',
@@ -59,6 +61,7 @@ test("returns the account email and groups only that account's paid ticket seats
             totalAmountCents: 2500,
             paidAt: '2026-11-30T12:00:00.000Z',
             movieTitle: 'Example Movie',
+            movieRating: 'K-18',
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
             auditoriumName: 'Auditorium 1',
@@ -66,6 +69,7 @@ test("returns the account email and groups only that account's paid ticket seats
         }],
     });
     assert.deepEqual(calls.map((call) => call.params), [[17], [17]]);
+    assert.ok(calls[1].sql.includes('m.rated AS movieRating'));
     assert.match(calls[1].sql, /b\.user_id = \? AND b\.status = 'paid'/);
     assert.equal(calls[1].sql.includes('ticket_refund_requests'), false);
 });

@@ -78,6 +78,7 @@ const paymentModel = {
             status: 'paid',
             totalAmountCents: 2500,
             movieTitle: 'Example Movie',
+            movieRating: 'K-18',
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
             auditoriumName: 'Auditorium 1',
@@ -299,6 +300,7 @@ test('returns receipt details and seats for a booking', async () => {
                     status: 'paid',
                     totalAmountCents: 2500,
                     movieTitle: 'Example Movie',
+                    movieRating: 'K-18',
                     screeningDate: '2026-12-01T18:30:00.000Z',
                     cinemaName: 'Rio Cinema',
                     auditoriumName: 'Auditorium 1',
@@ -322,11 +324,13 @@ test('returns receipt details and seats for a booking', async () => {
     const booking = await paymentModelDb.getBooking('a7e4f8e1-0ab3-4f90-b8d2-70a6e45111e8');
     const expire = modelCalls.find((call) => call.sql?.includes("SET status = 'expired'"));
     assert.ok(expire.sql.includes('AND advance_reservation = FALSE'));
+    assert.ok(modelCalls.some((call) => call.sql?.includes('m.rated AS movieRating')));
     assert.deepEqual(booking, {
         id: 'a7e4f8e1-0ab3-4f90-b8d2-70a6e45111e8',
         status: 'paid',
         totalAmountCents: 2500,
         movieTitle: 'Example Movie',
+        movieRating: 'K-18',
         screeningDate: '2026-12-01T18:30:00.000Z',
         cinemaName: 'Rio Cinema',
         auditoriumName: 'Auditorium 1',
@@ -603,6 +607,7 @@ test('starts checkout from a real screening id and persists the generated sessio
         status: 'paid',
         totalAmountCents: 2500,
         movieTitle: 'Example Movie',
+        movieRating: 'K-18',
         screeningDate: '2026-12-01T18:30:00.000Z',
         cinemaName: 'Rio Cinema',
         auditoriumName: 'Auditorium 1',

@@ -10,7 +10,7 @@ async function getRegisteredProfile(userId) {
     const [ticketRows] = await pools.registered.execute(
         `SELECT b.id, b.total_amount_cents AS totalAmountCents,
                 DATE_FORMAT(b.paid_at, '%Y-%m-%dT%H:%i:%s.000Z') AS paidAt,
-                m.title AS movieTitle,
+                m.title AS movieTitle, m.rated AS movieRating,
                 DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s.000Z') AS screeningDate,
                 c.name AS cinemaName, a.name AS auditoriumName,
                 r.seatNumber
@@ -33,6 +33,7 @@ async function getRegisteredProfile(userId) {
                 totalAmountCents: ticketRow.totalAmountCents,
                 paidAt: ticketRow.paidAt,
                 movieTitle: ticketRow.movieTitle,
+                movieRating: ticketRow.movieRating,
                 screeningDate: ticketRow.screeningDate,
                 cinemaName: ticketRow.cinemaName,
                 auditoriumName: ticketRow.auditoriumName,
