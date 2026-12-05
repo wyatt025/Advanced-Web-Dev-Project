@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const dbPath = require.resolve('../config/database');
 let conflict = false;
+let pendingPayment = false;
 let calls = [];
 const existing = { id: 3, title: 'Movie', runtime_minutes: 90, coming_soon: 0 };
 const connection = {
@@ -16,6 +17,9 @@ const connection = {
             return [[{ id: 5, auditorium_id: 7, date: '2027-01-15 12:00:00' }]];
         }
         if (sql.startsWith('SELECT * FROM movies')) return [[existing]];
+        if (sql.startsWith('SELECT id FROM movies WHERE id')) return [[{ id: 3 }]];
+        if (sql.startsWith('SELECT id FROM screenings WHERE movie_id')) return [[{ id: 5 }]];
+        if (sql.startsWith('SELECT id FROM ticket_bookings')) return [pendingPayment ? [{ id: 'booking' }] : []];
         if (sql.includes('SELECT s.id FROM screenings')) return [conflict ? [{ id: 6 }] : []];
         return [{ affectedRows: 1 }];
     },
@@ -62,4 +66,21 @@ test('rejects coming soon changes when editing details', async () => {
     );
     assert.ok(calls.includes('rollback'));
     assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE movies')), false);
+});
+
+test('movie deletion locks screenings and rejects pending reservation payments', async () => {
+    calls = [];
+    pendingPayment = true;
+    await assert.rejects(adminModel.deleteMovie(3), { code: 'SCREENING_CONFLICT' });
+    assert.ok(calls.includes('rollback'));
+    assert.equal(calls.some((call) => call.sql?.startsWith('DELETE FROM movies')), false);
+    const screeningLock = calls.findIndex((call) => call.sql?.startsWith('SELECT id FROM screenings WHERE movie_id'));
+    const pendingCheck = calls.findIndex((call) => call.sql?.startsWith('SELECT id FROM ticket_bookings'));
+    assert.ok(screeningLock >= 0 && screeningLock < pendingCheck);
+    assert.ok(calls[screeningLock].sql.includes('FOR UPDATE'));
+    calls = [];
+    pendingPayment = false;
+    assert.equal(await adminModel.deleteMovie(3), true);
+    assert.ok(calls.includes('commit'));
+    assert.ok(calls.some((call) => call.sql?.startsWith('DELETE FROM movies')));
 });

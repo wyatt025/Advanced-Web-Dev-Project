@@ -2,6 +2,7 @@ const pools = require('../../config/database');
 const { MovieValidationError } = require('../../helpers/movies/validateMovie');
 const { checkScreeningAvailability } = require('../../helpers/screenings/screeningAvailability');
 const { transaction } = require('../../helpers/database/transaction');
+const { ensureNoPendingReservationPayments } = require('../../helpers/payments/pendingReservationPayments');
 
 const screeningFields = `s.id, s.movie_id AS movieId, s.auditorium_id AS auditoriumId,
     CONCAT(DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s'), 'Z') AS date,
@@ -115,6 +116,7 @@ module.exports = {
                 error.code = 'SCREENING_CONFLICT';
                 throw error;
             }
+            await ensureNoPendingReservationPayments(connection, id);
             const [reservations] = await connection.execute(
                 'SELECT seatNumber FROM v_taken_seats WHERE screening_id = ? LIMIT 1', [id]
             );
@@ -145,7 +147,12 @@ module.exports = {
         });
     },
     async delete(id) {
-        const [result] = await pools.admin.execute('DELETE FROM screenings WHERE id = ?', [id]);
-        return result.affectedRows > 0;
+        return transaction(pools.admin, 'Screening', async (connection) => {
+            const [screenings] = await connection.execute('SELECT id FROM screenings WHERE id = ? FOR UPDATE', [id]);
+            if (!screenings.length) return false;
+            await ensureNoPendingReservationPayments(connection, id);
+            const [result] = await connection.execute('DELETE FROM screenings WHERE id = ?', [id]);
+            return result.affectedRows > 0;
+        });
     },
 };

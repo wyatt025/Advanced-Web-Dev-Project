@@ -16,6 +16,11 @@ require.cache[modelPath] = {
     exports: {
         getAllMovies: async () => [{ id: 8, title: 'Movie' }],
         getMovieById: async (id) => id === '8' ? { id: 8, title: 'Movie' } : undefined,
+        deleteMovie: async () => {
+            const error = new Error('Resolve the pending payment first.');
+            error.code = 'SCREENING_CONFLICT';
+            throw error;
+        },
     },
 };
 const { adminRouter } = require('../routes/admin/adminRouter');
@@ -37,4 +42,7 @@ test('movie routes retain their URLs and require admin authorization', async (t)
     assert.deepEqual(await (await fetch(`${base}/8`, { headers })).json(), { id: 8, title: 'Movie' });
     assert.equal((await fetch(`${base}/99`, { headers })).status, 404);
     assert.equal((await fetch(`${base}/search`, { headers })).status, 400);
+    const deletion = await fetch(`${base}/8`, { method: 'DELETE', headers });
+    assert.equal(deletion.status, 409);
+    assert.deepEqual(await deletion.json(), { error: 'Resolve the pending payment first.' });
 });

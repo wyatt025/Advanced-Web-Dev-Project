@@ -8,6 +8,7 @@ const registeredRows = {
         {
             id: 'booking-1',
             totalAmountCents: 2500,
+            paidAt: '2026-11-30T12:00:00.000Z',
             movieTitle: 'Example Movie',
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
@@ -17,6 +18,7 @@ const registeredRows = {
         {
             id: 'booking-1',
             totalAmountCents: 2500,
+            paidAt: '2026-11-30T12:00:00.000Z',
             movieTitle: 'Example Movie',
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
@@ -55,6 +57,7 @@ test("returns the account email and groups only that account's paid ticket seats
         tickets: [{
             id: 'booking-1',
             totalAmountCents: 2500,
+            paidAt: '2026-11-30T12:00:00.000Z',
             movieTitle: 'Example Movie',
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
@@ -64,6 +67,7 @@ test("returns the account email and groups only that account's paid ticket seats
     });
     assert.deepEqual(calls.map((call) => call.params), [[17], [17]]);
     assert.match(calls[1].sql, /b\.user_id = \? AND b\.status = 'paid'/);
+    assert.equal(calls[1].sql.includes('ticket_refund_requests'), false);
 });
 
 test('returns no profile when the authenticated account is missing', async () => {

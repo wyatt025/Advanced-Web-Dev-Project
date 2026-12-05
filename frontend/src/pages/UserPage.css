@@ -103,12 +103,31 @@
   gap: 7px;
 }
 
-.user-ticket__details span {
+.user-ticket__details span,
+.user-ticket__details button {
   padding: 5px 8px;
   border: 1px solid #494034;
   border-radius: 5px;
   color: #d6c9a5;
+  background: #171412;
+  font: inherit;
   font-size: 10px;
+}
+
+.user-ticket__details button {
+  cursor: pointer;
+}
+
+.user-ticket__details button:hover,
+.user-ticket__details button:focus-visible {
+  border-color: var(--gold);
+  color: var(--gold);
+  outline: none;
+}
+
+.user-ticket__details button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 @media (max-width: 600px) {

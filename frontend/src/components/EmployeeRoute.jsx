@@ -10,10 +10,10 @@ export default function EmployeeRoute({ session, sessionLoading, sessionError, o
     </div>
   }
   if (!session) return <Navigate to="/login" replace />
-  if (session.role !== 'employee') {
+  if (!['employee', 'admin'].includes(session.role)) {
     return <div className="about-page" role="alert">
       <h1>Access denied</h1>
-      <p>Only employees can access the employee desk.</p>
+      <p>Only employees and admins can access the employee desk.</p>
       <Link to="/">Back to home</Link>
     </div>
   }

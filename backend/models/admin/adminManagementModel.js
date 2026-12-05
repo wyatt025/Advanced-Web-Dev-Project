@@ -1,6 +1,8 @@
 const pools = require('../../config/database');
 const { MovieValidationError } = require('../../helpers/movies/validateMovie');
 const { checkScreeningAvailability } = require('../../helpers/screenings/screeningAvailability');
+const { transaction } = require('../../helpers/database/transaction');
+const { ensureNoPendingReservationPayments } = require('../../helpers/payments/pendingReservationPayments');
 
 const movieFields = [
     'price', 'imdb_id', 'title', 'release_year', 'rated', 'released_date',
@@ -185,8 +187,18 @@ const adminModel = {
         }
     },
     deleteMovie: async (id) => {
-        const [result] = await pools.admin.execute('DELETE FROM movies WHERE id = ?', [id]);
-        return result.affectedRows > 0;
+        return transaction(pools.admin, 'Movie deletion', async (connection) => {
+            const [movies] = await connection.execute('SELECT id FROM movies WHERE id = ? FOR UPDATE', [id]);
+            if (!movies.length) return false;
+            const [screenings] = await connection.execute(
+                'SELECT id FROM screenings WHERE movie_id = ? ORDER BY id FOR UPDATE', [id]
+            );
+            for (const screening of screenings) {
+                await ensureNoPendingReservationPayments(connection, screening.id);
+            }
+            const [result] = await connection.execute('DELETE FROM movies WHERE id = ?', [id]);
+            return result.affectedRows > 0;
+        });
     },
 };
 

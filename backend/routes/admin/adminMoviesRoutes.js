@@ -152,7 +152,9 @@ router.delete('/:id', async (req, res) => {
             res.status(404).json({ error: 'Movie not found' });
         }
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        if (err.code === 'SCREENING_CONFLICT') return res.status(409).json({ error: err.message });
+        console.error('Movie deletion failed:', err.code || 'UNKNOWN_ERROR');
+        return res.status(500).json({ error: 'Could not delete movie' });
     }
 });
 

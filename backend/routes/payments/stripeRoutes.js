@@ -2,19 +2,23 @@ const crypto = require('crypto');
 const express = require('express');
 const Stripe = require('stripe');
 const { checkOrigin } = require('../../middleware/checkOrigin');
-const { optionalAuthenticate } = require('../../middleware/authentication');
+const { authenticate, optionalAuthenticate, requireRole } = require('../../middleware/authentication');
 const { HOLD_SECONDS, MAX_CUSTOMER_SEATS } = require('../../helpers/payments/paymentSeats');
 const { emailAddress } = require('../../helpers/validation/emailAddress');
+const { createReservationPaymentService } = require('../../services/reservationPaymentService');
 
 function createStripeRouter({
     model,
     originCheck = checkOrigin,
     authenticateOptional = optionalAuthenticate,
     stripeClient,
+    reservationModel,
+    reservationCheckoutEnabled = () => process.env.RESERVATION_CHECKOUT_ENABLED !== 'false',
 } = {}) {
     const router = express.Router();
     let client = stripeClient;
     let activeModel = model;
+    let activeReservationModel = reservationModel;
 
     function getPaymentModel() {
         if (!activeModel) activeModel = require('../../models/payments/paymentModel');
@@ -30,6 +34,48 @@ function createStripeRouter({
         }
         client = new Stripe(process.env.STRIPE_SECRET_KEY);
         return client;
+    }
+    function getReservationPaymentService() {
+        if (!activeReservationModel) activeReservationModel = require('../../models/payments/reservationPaymentModel');
+        return createReservationPaymentService({ model: activeReservationModel, stripe: getStripeClient() });
+    }
+    function checkoutConfigurationError() {
+        return { error: 'Ticket checkout is not configured.' };
+    }
+    function getPublicOrigin() {
+        if (!process.env.PUBLIC_URL) return null;
+        let publicUrl;
+        try {
+            publicUrl = new URL(process.env.PUBLIC_URL);
+        } catch {
+            return null;
+        }
+        if (!['http:', 'https:'].includes(publicUrl.protocol) ||
+            publicUrl.username || publicUrl.password || publicUrl.pathname !== '/' ||
+            publicUrl.search || publicUrl.hash) {
+            return null;
+        }
+        return publicUrl.origin;
+    }
+    function checkoutPayload(booking, email, origin, checkoutExpiresAt) {
+        return {
+            mode: 'payment',
+            customer_email: email,
+            client_reference_id: booking.id,
+            line_items: [{
+                price_data: {
+                    currency: 'eur',
+                    product_data: { name: `${booking.title} - cinema ticket` },
+                    unit_amount: booking.amountCents,
+                },
+                quantity: booking.seatIds.length,
+            }],
+            branding_settings: { display_name: 'Rio Cinema' },
+            metadata: { bookingId: booking.id },
+            expires_at: checkoutExpiresAt,
+            success_url: `${origin}/success?booking_id=${encodeURIComponent(booking.id)}`,
+            cancel_url: `${origin}/cancel?booking_id=${encodeURIComponent(booking.id)}`,
+        };
     }
 
     router.post('/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -50,6 +96,15 @@ function createStripeRouter({
         }
 
         try {
+            const metadata = event.data && event.data.object && event.data.object.metadata;
+            if (metadata && metadata.reservationPaymentAttemptId) {
+                if (!['checkout.session.completed', 'checkout.session.expired',
+                    'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'].includes(event.type)) {
+                    return res.json({ received: true });
+                }
+                await getReservationPaymentService().processEvent(event);
+                return res.json({ received: true });
+            }
             const result = await getPaymentModel().processStripeEvent(event);
             return res.json({ received: true, ...(result.duplicate ? { duplicate: true } : {}) });
         } catch (error) {
@@ -91,20 +146,8 @@ function createStripeRouter({
         let checkoutSession;
         try {
             stripe = getStripeClient();
-            if (!process.env.PUBLIC_URL) {
-                return res.status(503).json({ error: 'Ticket checkout is not configured.' });
-            }
-            let publicUrl;
-            try {
-                publicUrl = new URL(process.env.PUBLIC_URL);
-            } catch {
-                return res.status(503).json({ error: 'Ticket checkout is not configured.' });
-            }
-            if (!['http:', 'https:'].includes(publicUrl.protocol) ||
-                publicUrl.username || publicUrl.password || publicUrl.pathname !== '/' ||
-                publicUrl.search || publicUrl.hash) {
-                return res.status(503).json({ error: 'Ticket checkout is not configured.' });
-            }
+            const publicOrigin = getPublicOrigin();
+            if (!publicOrigin) return res.status(503).json(checkoutConfigurationError());
             const bookingId = crypto.randomUUID();
             const checkoutExpiresAt = Math.floor(Date.now() / 1000) + HOLD_SECONDS;
             booking = await getPaymentModel().createPendingBooking({
@@ -116,26 +159,9 @@ function createStripeRouter({
                 checkoutExpiresAt,
             });
 
-            checkoutSession = await stripe.checkout.sessions.create({
-                mode: 'payment',
-                customer_email: email,
-                client_reference_id: booking.id,
-                line_items: [{
-                    price_data: {
-                        currency: 'eur',
-                        product_data: { name: `${booking.title} - cinema ticket` },
-                        unit_amount: booking.amountCents,
-                    },
-                    quantity: booking.seatIds.length,
-                }],
-                branding_settings: {
-                    display_name: 'Rio Cinema',
-                },
-                metadata: { bookingId: booking.id },
-                expires_at: checkoutExpiresAt,
-                success_url: `${publicUrl.origin}/success?booking_id=${encodeURIComponent(booking.id)}`,
-                cancel_url: `${publicUrl.origin}/cancel?booking_id=${encodeURIComponent(booking.id)}`,
-            });
+            checkoutSession = await stripe.checkout.sessions.create(
+                checkoutPayload(booking, email, publicOrigin, checkoutExpiresAt)
+            );
 
             if (typeof checkoutSession.url !== 'string' || !checkoutSession.url) {
                 throw new Error('Stripe did not return a Checkout URL.');
@@ -192,6 +218,61 @@ function createStripeRouter({
                 error.sqlMessage || error.message
             );
             return res.status(502).json({ error: 'Could not start checkout. Please try again.' });
+        }
+    });
+    router.get('/user/reservation-checkout-availability', authenticate, requireRole('user', 'admin'), (req, res) => {
+        return res.json({ enabled: reservationCheckoutEnabled() });
+    });
+
+    router.post('/user/reservations/:id/checkout', originCheck, authenticate, requireRole('user', 'admin'), async (req, res) => {
+        // Reservation IDs are UUIDs.
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)) {
+            return res.status(404).json({ error: 'Reservation not found.' });
+        }
+        if (!reservationCheckoutEnabled()) {
+            return res.status(503).json({
+                error: 'Online payment for existing reservations is temporarily unavailable. Please pay at the cinema.',
+            });
+        }
+        const origin = getPublicOrigin();
+        if (!origin) return res.status(503).json({ error: 'Reservation checkout is not configured.' });
+        try {
+            const result = await getReservationPaymentService().start({
+                bookingId: req.params.id, userId: req.user.id, email: req.user.email, origin,
+                checkoutExpiresAt: Math.floor(Date.now() / 1000) + HOLD_SECONDS,
+            });
+            return res.status(201).json(result);
+        } catch (error) {
+            if (['RESERVATION_CONFLICT', 'ACTIVE_CUSTOMER_BOOKING', 'INVALID_SEATS'].includes(error.code)) {
+                return res.status(409).json({ error: error.message, code: error.code });
+            }
+            console.error('Reservation checkout could not be started:', error.code || 'UNKNOWN_ERROR');
+            return res.status(503).json({
+                error: 'Checkout could not be confirmed. Your reservation may be held while staff review the payment. Do not start another payment.',
+                code: 'PAYMENT_RECONCILIATION_REQUIRED',
+            });
+        }
+    });
+
+    router.post('/user/reservations/:id/checkout/cancel', originCheck, authenticate, requireRole('user', 'admin'), async (req, res) => {
+        // Reservation IDs are UUIDs.
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)) {
+            return res.status(404).json({ error: 'Reservation not found.' });
+        }
+        try {
+            const result = await getReservationPaymentService().cancel(req.params.id, req.user.id);
+            if (result.outcome === 'expired' || result.outcome === 'paid') return res.json(result);
+            return res.status(409).json({
+                error: 'The payment is still being confirmed. Your seats remain held; contact the cinema.',
+                code: 'PAYMENT_RECONCILIATION_REQUIRED',
+            });
+        } catch (error) {
+            if (error.code === 'RESERVATION_CONFLICT') return res.status(409).json({ error: error.message });
+            console.error('Reservation checkout cancellation could not be confirmed:', error.code || 'UNKNOWN_ERROR');
+            return res.status(503).json({
+                error: 'Cancellation could not be confirmed. Your seats remain held; contact the cinema.',
+                code: 'PAYMENT_RECONCILIATION_REQUIRED',
+            });
         }
     });
 

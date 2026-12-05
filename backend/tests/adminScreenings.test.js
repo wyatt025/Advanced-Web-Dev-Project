@@ -9,6 +9,7 @@ let conflict;
 let reservations;
 let current;
 let open;
+let pendingPayment;
 const connection = {
     async beginTransaction() { calls.push('begin'); },
     async commit() { calls.push('commit'); },
@@ -26,6 +27,8 @@ const connection = {
         if (sql.includes('SELECT s.id, m.runtime_minutes')) return [conflict ? [{ id: 99, runtime_minutes: 90 }] : []];
         if (sql.startsWith('SELECT auditorium_id FROM screenings')) return [[{ auditorium_id: current.auditorium_id }]];
         if (sql.startsWith('SELECT id, movie_id, auditorium_id')) return [[current]];
+        if (sql.startsWith('SELECT id FROM screenings WHERE id = ? FOR UPDATE')) return [[current]];
+        if (sql.startsWith('SELECT id FROM ticket_bookings')) return [pendingPayment ? [{ id: 'booking' }] : []];
         if (sql.startsWith('SELECT seatNumber FROM v_taken_seats')) return [reservations ? [{ seatNumber: 10 }] : []];
         return [{ affectedRows: 1 }];
     },
@@ -42,6 +45,7 @@ beforeEach(() => {
     reservations = false;
     current = { id: 4, movie_id: 1, auditorium_id: 2 };
     open = true;
+    pendingPayment = false;
 });
 
 test('batch locks auditoriums in order, saves all and clears coming soon', async () => {
@@ -93,6 +97,22 @@ test('reserved screening allows time change but rejects movie or auditorium chan
     assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE screenings')), false);
     calls = [];
     await assert.rejects(model.update(4, { ...screening, auditoriumId: 3 }), { code: 'SCREENING_CONFLICT' });
+});
+
+test('screening changes and deletion reject a pending reservation payment', async () => {
+    pendingPayment = true;
+    await assert.rejects(model.update(4, screening), { code: 'SCREENING_CONFLICT' });
+    assert.ok(calls.includes('rollback'));
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE screenings')), false);
+    calls = [];
+    await assert.rejects(model.delete(4), { code: 'SCREENING_CONFLICT' });
+    assert.ok(calls.includes('rollback'));
+    assert.equal(calls.some((call) => call.sql?.startsWith('DELETE FROM screenings')), false);
+    calls = [];
+    pendingPayment = false;
+    assert.equal(await model.delete(4), true);
+    assert.ok(calls.includes('commit'));
+    assert.ok(calls.some((call) => call.sql?.startsWith('DELETE FROM screenings')));
 });
 
 test('validates Finnish time and rejects nonexistent and ambiguous DST times', () => {

@@ -41,6 +41,11 @@ export const cancelEmployeeReservation = (booking) => employeeRequest(
   `/reservations/${booking.kind}/${encodeURIComponent(booking.id)}`,
   { method: 'DELETE' },
 )
+export const changeEmployeePassword = (password, confirmPassword) => employeeRequest('/password', {
+  method: 'PATCH',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ password, confirmPassword }),
+})
 
 export const employeeReservationFormApi = {
   searchUsers: searchEmployeeUsers,
