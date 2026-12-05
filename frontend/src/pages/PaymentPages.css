@@ -104,6 +104,11 @@
   font-size: 20px;
 }
 
+.payment-receipt__qr {
+  max-width: 256px;
+  margin: 24px auto 0;
+}
+
 .payment-receipt__actions {
   display: flex;
   flex-wrap: wrap;

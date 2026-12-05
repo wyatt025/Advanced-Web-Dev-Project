@@ -180,7 +180,7 @@ const paymentModel = {
 
             const [rows] = await connection.execute(
                 `SELECT b.id, b.status, b.total_amount_cents AS totalAmountCents,
-                        m.title AS movieTitle,
+                        m.title AS movieTitle, m.rated AS movieRating,
                         DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s.000Z') AS screeningDate,
                         c.name AS cinemaName, a.name AS auditoriumName,
                         r.seatNumber
@@ -200,6 +200,7 @@ const paymentModel = {
                 status: rows[0].status,
                 totalAmountCents: rows[0].totalAmountCents,
                 movieTitle: rows[0].movieTitle,
+                movieRating: rows[0].movieRating,
                 screeningDate: rows[0].screeningDate,
                 cinemaName: rows[0].cinemaName,
                 auditoriumName: rows[0].auditoriumName,

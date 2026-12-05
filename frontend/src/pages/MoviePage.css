@@ -91,6 +91,17 @@
   text-transform: capitalize;
 }
 
+.movie-detail__purchase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.movie-detail__purchase .age-id-notice {
+  margin: 0;
+}
+
 .movie-detail__ticket-button {
   display: inline-flex;
   align-items: center;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getBooking } from '../api/paymentApi.js';
-import QRCode from 'react-qr-code';
+import TicketReceiptQr from '../components/TicketReceiptQr.jsx';
 import { formatScreeningDate } from '../utils/screeningDates.js';
 import './PaymentPages.css';
 
@@ -82,15 +82,9 @@ export function Success() {
               <dt>Total paid</dt>
               <dd>{booking.totalAmountCents == null ? 'Unavailable' : formatAmount(booking.totalAmountCents)}</dd>
             </div>
-            <div style={{ height: "auto", margin: "0 auto", maxWidth: "100%", width: "100%" }}>
-              <QRCode
-                size={256}
-                style={{ height: "auto", maxWidth: "100%", width: "100%" }}
-                value={booking.id}
-                viewBox={`0 0 256 256`}
-              />
-            </div>
           </dl>
+
+          <TicketReceiptQr bookingId={booking.id} movieRating={booking.movieRating} />
 
           <div className="payment-receipt__actions">
             <Link to="/">Back to movies</Link>
