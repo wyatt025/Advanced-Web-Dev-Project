@@ -1,4 +1,5 @@
 const express = require('express');
+const bcrypt = require('bcrypt');
 const employeeModel = require('../../models/employee/employeeModel');
 const { authenticate, requireRole } = require('../../middleware/authentication');
 const { emailAddress } = require('../../helpers/validation/emailAddress');
@@ -19,7 +20,7 @@ function handleError(res, error) {
 }
 
 employeeRouter.use(authenticate);
-employeeRouter.use(requireRole('employee'));
+employeeRouter.use(requireRole('employee', 'admin'));
 
 employeeRouter.get('/reservations', async (_req, res) => {
     try { return res.json(await employeeModel.listReservations()); }
@@ -156,6 +157,22 @@ employeeRouter.delete('/reservations/:kind/:id', async (req, res) => {
     try {
         const cancelled = await employeeModel.cancel(kind, id);
         return cancelled ? res.json({ cancelled: true }) : res.status(404).json({ error: 'Reservation not found.' });
+    } catch (error) { return handleError(res, error); }
+});
+employeeRouter.patch('/password', async (req, res) => {
+    const password = req.body?.password;
+    const confirmation = req.body?.confirmPassword;
+    if (typeof password !== 'string' || typeof confirmation !== 'string' ||
+        password !== confirmation || password.length < 8 ||
+        Buffer.byteLength(password, 'utf8') > 72) {
+        return res.status(400).json({ error: 'Enter matching passwords between 8 and 72 bytes.' });
+    }
+    try {
+        const passwordHash = await bcrypt.hash(password, 10);
+        const changed = await employeeModel.changePassword(req.user.id, passwordHash);
+        return changed
+            ? res.json({ changed: true })
+            : res.status(404).json({ error: 'Account not found.' });
     } catch (error) { return handleError(res, error); }
 });
 

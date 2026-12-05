@@ -62,6 +62,8 @@ test('creates an unpaid booking and its seats under a screening lock', async () 
     assert.deepEqual(screeningLock.params, ['riocinemadb:screening:5']);
     assert.equal(calls.filter((call) => call.sql?.startsWith('INSERT INTO reservations')).length, 2);
     assert.ok(calls.some((call) => call.sql?.includes("'unpaid'")));
+    const expire = calls.find((call) => call.sql?.includes("status = 'pending_payment'"));
+    assert.ok(expire.sql.includes('advance_reservation = FALSE'));
     assert.ok(calls.includes('commit'));
     assert.ok(calls.includes('release'));
 });

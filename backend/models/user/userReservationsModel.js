@@ -15,6 +15,9 @@ async function list(userId) {
         `SELECT b.id,
             IF(b.status = 'unpaid' AND s.date <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR), 'expired', b.status) AS status,
             b.reserved_seats AS seats, m.title AS movieTitle,
+            b.total_amount_cents AS totalAmountCents,
+            DATE_FORMAT(b.created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS createdAt,
+            DATE_FORMAT(b.paid_at, '%Y-%m-%dT%H:%i:%s.000Z') AS paidAt,
             DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s.000Z') AS screeningDate,
             DATE_FORMAT(DATE_SUB(s.date, INTERVAL 2 HOUR), '%Y-%m-%dT%H:%i:%s.000Z') AS deadline,
             c.name AS cinemaName, a.name AS auditoriumName
@@ -49,7 +52,8 @@ async function create(user, screeningId, seatIds) {
         const seats = normalizeSeatIds(seatIds, screening.seatCapacity, screening.accessibleSeatCount);
         await connection.execute(
             `UPDATE ticket_bookings SET status = 'expired'
-             WHERE screening_id = ? AND status = 'pending_payment' AND hold_expires_at <= UTC_TIMESTAMP()`,
+             WHERE screening_id = ? AND status = 'pending_payment' AND advance_reservation = FALSE
+               AND hold_expires_at <= UTC_TIMESTAMP()`,
             [screeningId]
         );
         await connection.execute(

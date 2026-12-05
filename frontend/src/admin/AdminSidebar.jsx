@@ -108,6 +108,16 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
             <span>Locations</span>
           </NavLink>
         )}
+        {!sessionLoading && !sessionError && session?.role === 'admin' && (
+          <NavLink
+            className={({ isActive }) =>
+              `site-sidebar__link${isActive ? ' is-active' : ''}`
+            }
+            to="/employee"
+          >
+            <span>Employee View</span>
+          </NavLink>
+        )}
 
         {!sessionLoading && !sessionError && session && (
         <NavLink

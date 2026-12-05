@@ -69,6 +69,8 @@ test('creates an owned advance reservation under a screening lock', async () => 
     const insert = calls.find((call) => call.sql?.startsWith('INSERT INTO ticket_bookings'));
     assert.deepEqual(insert.params.slice(1), [7, 'user@example.com', '[1,2]', 8]);
     assert.ok(insert.sql.includes('INTERVAL 2 HOUR'));
+    const expire = calls.find((call) => call.sql?.startsWith("UPDATE ticket_bookings SET status = 'expired'"));
+    assert.ok(expire.sql.includes('advance_reservation = FALSE'));
     assert.equal(calls.filter((call) => call.sql?.startsWith('INSERT INTO reservations')).length, 2);
     assert.ok(calls.includes('commit'));
 });
@@ -94,7 +96,7 @@ test('cancellation is owner-scoped and rejects paid or expired reservations', as
     assert.equal(await model.cancel(7, 'id'), true);
     assert.deepEqual(calls[1].params, ['id', 7]);
     assert.ok(calls.some((call) => call.sql?.startsWith('DELETE FROM reservations')));
-    for (const candidate of [[{ status: 'paid', beforeDeadline: 1 }], [{ status: 'unpaid', beforeDeadline: 0 }]]) {
+    for (const candidate of [[{ status: 'paid', beforeDeadline: 1 }], [{ status: 'pending_payment', beforeDeadline: 1 }], [{ status: 'unpaid', beforeDeadline: 0 }]]) {
         calls = []; booking = candidate;
         await assert.rejects(model.cancel(7, 'id'), { code: 'RESERVATION_CONFLICT' });
         assert.ok(calls.includes('rollback'));

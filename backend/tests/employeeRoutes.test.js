@@ -46,6 +46,10 @@ require.cache[employeeModelPath] = {
         },
         markPaid: async (kind, id, amount) => ({ kind, id, totalAmountCents: amount }),
         cancel: async (kind, id) => kind === 'booking' && id !== '12345678-1234-1234-1234-123456789abc',
+        changePassword: async (id) => {
+            calls.push({ passwordChangedFor: id });
+            return true;
+        },
     },
 };
 
@@ -63,6 +67,7 @@ test('employee routes are restricted to employee accounts', async (t) => {
     const cookie = (id) => `authToken=${jwt.sign({ id }, process.env.JWT_SECRET)}`;
     assert.equal((await fetch(`${base}/reservations`)).status, 401);
     assert.equal((await fetch(`${base}/reservations`, { headers: { Cookie: cookie(2) } })).status, 403);
+    assert.equal((await fetch(`${base}/reservations`, { headers: { Cookie: cookie(3) } })).status, 200);
     assert.deepEqual(await (await fetch(`${base}/reservations`, { headers: { Cookie: cookie(1) } })).json(), [{ id: 'booking' }]);
 });
 
@@ -128,4 +133,15 @@ test('employee routes validate and handle reservation, ticket, and customer oper
     assert.deepEqual(await paid.json(), {
         kind: 'booking', id: '12345678-1234-1234-1234-123456789abc', totalAmountCents: 1500,
     });
+    assert.equal((await fetch(`${base}/password`, {
+        method: 'PATCH', headers, body: JSON.stringify({ password: 'short', confirmPassword: 'short' }),
+    })).status, 400);
+    assert.equal((await fetch(`${base}/password`, {
+        method: 'PATCH', headers, body: JSON.stringify({ password: 'long-enough-password', confirmPassword: 'different' }),
+    })).status, 400);
+    const changed = await fetch(`${base}/password`, {
+        method: 'PATCH', headers, body: JSON.stringify({ password: 'long-enough-password', confirmPassword: 'long-enough-password' }),
+    });
+    assert.equal(changed.status, 200);
+    assert.deepEqual(calls[calls.length - 1], { passwordChangedFor: 1 });
 });

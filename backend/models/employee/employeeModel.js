@@ -2,6 +2,7 @@ const pools = require('../../config/database');
 const reservationModel = require('../admin/adminReservationsModel');
 const { transaction } = require('../../helpers/database/transaction');
 const { regularSeatNumbers } = require('../../helpers/payments/paymentSeats');
+const { updateAccountPassword } = require('../authModel');
 
 function reservationConflict(message) {
     const error = new Error(message);
@@ -239,6 +240,9 @@ const employeeModel = {
             );
             return true;
         });
+    },
+    changePassword(userId, passwordHash) {
+        return updateAccountPassword(userId, passwordHash);
     },
 };
 

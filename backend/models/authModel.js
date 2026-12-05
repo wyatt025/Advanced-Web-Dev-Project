@@ -15,4 +15,12 @@ async function createRegisteredAccount(username, email, passwordHash) {
     return { id: result.insertId, role: 'user' };
 }
 
-module.exports = { getAccountForLogin, createRegisteredAccount };
+async function updateAccountPassword(userId, passwordHash) {
+    const [result] = await pools.auth.execute(
+        'UPDATE users SET password = ? WHERE id = ?',
+        [passwordHash, userId]
+    );
+    return result.affectedRows === 1;
+}
+
+module.exports = { getAccountForLogin, createRegisteredAccount, updateAccountPassword };

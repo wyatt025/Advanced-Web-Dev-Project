@@ -17,6 +17,7 @@ async function expireStaleBookings(connection, screeningId) {
          SET status = 'expired'
          WHERE screening_id = ?
            AND status = 'pending_payment'
+           AND advance_reservation = FALSE
            AND hold_expires_at <= UTC_TIMESTAMP()`,
         [screeningId]
     );
@@ -140,18 +141,12 @@ const paymentModel = {
 
     cancelBooking(bookingId) {
         return transaction(pools.auth, 'Payment', async (connection) => {
-            const [bookings] = await connection.execute(
-                'SELECT status FROM ticket_bookings WHERE id = ? FOR UPDATE',
-                [bookingId]
-            );
-            if (!bookings.length || bookings[0].status === 'paid') return;
-
-            await connection.execute(
+            const [updated] = await connection.execute(
                 `UPDATE ticket_bookings SET status = 'cancelled'
-                 WHERE id = ? AND status = 'pending_payment'`,
+                 WHERE id = ? AND status = 'pending_payment' AND advance_reservation = FALSE`,
                 [bookingId]
             );
-            await expireUnpaidReservations(connection, bookingId);
+            if (updated.affectedRows === 1) await expireUnpaidReservations(connection, bookingId);
         });
     },
 
@@ -162,6 +157,7 @@ const paymentModel = {
                  SET status = 'expired'
                  WHERE id = ?
                    AND status = 'pending_payment'
+                   AND advance_reservation = FALSE
                    AND hold_expires_at <= UTC_TIMESTAMP()`,
                 [id]
             );
@@ -220,15 +216,35 @@ const paymentModel = {
             if (!bookingId) return { duplicate: false };
 
             const [bookings] = await connection.execute(
-                'SELECT status FROM ticket_bookings WHERE id = ? FOR UPDATE',
+                `SELECT status, advance_reservation AS advanceReservation,
+                        stripe_payment_intent_id AS paymentIntentId
+                 FROM ticket_bookings WHERE id = ? FOR UPDATE`,
                 [bookingId]
             );
-            if (!bookings.length) return { duplicate: false };
-
-            if ((event.type === 'checkout.session.completed' &&
+            const isPaidEvent = (event.type === 'checkout.session.completed' &&
                 session.payment_status === 'paid') ||
-                event.type === 'checkout.session.async_payment_succeeded') {
-                if (bookings[0].status === 'pending_payment') {
+                event.type === 'checkout.session.async_payment_succeeded';
+            if (!bookings.length) {
+                if (isPaidEvent) throw new Error('Paid booking not found; manual payment reconciliation is required.');
+                return { duplicate: false };
+            }
+
+            if (isPaidEvent) {
+                const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : null;
+                if (bookings[0].advanceReservation && bookings[0].status === 'pending_payment') {
+                    throw new Error('Unmatched reservation payment requires manual payment reconciliation.');
+                }
+                if (bookings[0].advanceReservation &&
+                    !['pending_payment', 'unpaid', 'paid'].includes(bookings[0].status)) {
+                    throw new Error('Paid reservation is no longer active; manual payment reconciliation is required.');
+                }
+                if (bookings[0].advanceReservation && bookings[0].status === 'paid' &&
+                    (!paymentIntentId || !bookings[0].paymentIntentId ||
+                        paymentIntentId !== bookings[0].paymentIntentId)) {
+                    throw new Error('An additional reservation payment requires manual payment reconciliation.');
+                }
+                if (bookings[0].status === 'pending_payment' ||
+                    (bookings[0].status === 'unpaid' && bookings[0].advanceReservation)) {
                     const [reservations] = await connection.execute(
                         `UPDATE reservations SET isPaid = TRUE
                          WHERE booking_id = ? AND isPaid = FALSE`,
@@ -240,18 +256,21 @@ const paymentModel = {
                     await connection.execute(
                         `UPDATE ticket_bookings
                              SET status = 'paid', stripe_payment_intent_id = ?, paid_at = UTC_TIMESTAMP()
-                         WHERE id = ? AND status = 'pending_payment'`,
-                        [typeof session.payment_intent === 'string' ? session.payment_intent : null, bookingId]
+                         WHERE id = ? AND (status = 'pending_payment' OR
+                             (status = 'unpaid' AND advance_reservation = TRUE))`,
+                        [paymentIntentId, bookingId]
                     );
                 }
             } else if (event.type === 'checkout.session.expired' ||
                 event.type === 'checkout.session.async_payment_failed') {
-                await connection.execute(
-                    `UPDATE ticket_bookings SET status = 'expired'
-                     WHERE id = ? AND status = 'pending_payment'`,
-                    [bookingId]
-                );
-                await expireUnpaidReservations(connection, bookingId);
+                if (bookings[0].status === 'pending_payment' && !bookings[0].advanceReservation) {
+                    await connection.execute(
+                        `UPDATE ticket_bookings SET status = 'expired'
+                         WHERE id = ? AND status = 'pending_payment'`,
+                        [bookingId]
+                    );
+                    await expireUnpaidReservations(connection, bookingId);
+                }
             }
 
             return { duplicate: false };

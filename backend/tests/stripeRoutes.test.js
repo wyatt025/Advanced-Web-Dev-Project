@@ -110,6 +110,7 @@ const stripeClient = {
 const stripeRouter = require('../routes/payments/stripeRoutes').createStripeRouter({
     model: paymentModel,
     stripeClient,
+    reservationCheckoutEnabled: () => false,
 });
 const app = express();
 app.use(cookieParser());
@@ -171,6 +172,8 @@ test('creates a temporary database hold under a screening lock before checkout',
     const expireReservations = modelCalls.findIndex((call) => call.sql?.includes("b.advance_reservation = TRUE AND b.status = 'unpaid'"));
     const checkSeats = modelCalls.findIndex((call) => call.sql?.includes('SELECT seatNumber FROM v_taken_seats'));
     assert.ok(expireReservations >= 0 && expireReservations < checkSeats);
+    const expireCheckouts = modelCalls.find((call) => call.sql?.includes("AND status = 'pending_payment'") && call.sql.includes("SET status = 'expired'"));
+    assert.ok(expireCheckouts.sql.includes('AND advance_reservation = FALSE'));
     const bookingInsert = modelCalls.find((call) => call.sql?.includes('INSERT INTO ticket_bookings'));
     assert.equal(bookingInsert.params[2], 23);
     assert.equal(bookingInsert.params[4], 2500);
@@ -200,8 +203,24 @@ test('customer checkouts limit seats and block an active checkout across screeni
     assert.ok(userLock < check);
     assert.ok(modelCalls[userLock].sql.includes('FOR UPDATE'));
     assert.ok(!modelCalls[check].sql.includes('screening_id'));
+    assert.ok(modelCalls[check].sql.includes('(advance_reservation = TRUE OR hold_expires_at > UTC_TIMESTAMP())'));
     assert.equal(modelCalls.some((call) => call.sql?.startsWith('INSERT INTO ticket_bookings')), false);
     assert.ok(modelCalls.includes('rollback'));
+});
+
+test('checkout cleanup releases seats only when an ordinary pending booking was cancelled', async () => {
+    for (const updated of [0, 1]) {
+        modelCalls.length = 0;
+        modelQueryHandler = async (sql) => {
+            if (sql.startsWith('UPDATE ticket_bookings SET status')) return [{ affectedRows: updated }];
+            return [{ affectedRows: 1 }];
+        };
+        await paymentModelDb.cancelBooking('booking');
+        const cancellation = modelCalls.find((call) => call.sql?.startsWith('UPDATE ticket_bookings SET status'));
+        assert.ok(cancellation.sql.includes("status = 'pending_payment' AND advance_reservation = FALSE"));
+        assert.equal(modelCalls.some((call) => call.sql?.startsWith('DELETE FROM reservations')), updated === 1);
+        assert.ok(modelCalls.includes('commit'));
+    }
 });
 
 test('rolls back a booking when a requested seat is already reserved', async () => {
@@ -267,6 +286,8 @@ test('returns receipt details and seats for a booking', async () => {
     };
 
     const booking = await paymentModelDb.getBooking('a7e4f8e1-0ab3-4f90-b8d2-70a6e45111e8');
+    const expire = modelCalls.find((call) => call.sql?.includes("SET status = 'expired'"));
+    assert.ok(expire.sql.includes('AND advance_reservation = FALSE'));
     assert.deepEqual(booking, {
         id: 'a7e4f8e1-0ab3-4f90-b8d2-70a6e45111e8',
         status: 'paid',
@@ -283,7 +304,9 @@ test('marks reservations paid only while processing a paid webhook event', async
     modelCalls.length = 0;
     modelQueryHandler = async (sql) => {
         if (sql.includes('INSERT IGNORE INTO stripe_webhook_events')) return [{ affectedRows: 1 }];
-        if (sql.startsWith('SELECT status FROM ticket_bookings')) return [[{ status: 'pending_payment' }]];
+        if (sql.startsWith('SELECT status, advance_reservation AS advanceReservation,')) {
+            return [[{ status: 'pending_payment', advanceReservation: 0 }]];
+        }
         if (sql.includes('UPDATE reservations SET isPaid')) return [{ affectedRows: 2 }];
         return [{ affectedRows: 1 }];
     };
@@ -306,7 +329,158 @@ test('marks reservations paid only while processing a paid webhook event', async
     assert.ok(modelCalls.includes('commit'));
 });
 
+test('marks unpaid advance reservations paid after successful Stripe checkout', async () => {
+    modelCalls.length = 0;
+    modelQueryHandler = async (sql) => {
+        if (sql.includes('INSERT IGNORE INTO stripe_webhook_events')) return [{ affectedRows: 1 }];
+        if (sql.startsWith('SELECT status, advance_reservation AS advanceReservation,')) {
+            return [[{ status: 'unpaid', advanceReservation: 1 }]];
+        }
+        if (sql.includes('UPDATE reservations SET isPaid')) return [{ affectedRows: 2 }];
+        return [{ affectedRows: 1 }];
+    };
+
+    await paymentModelDb.processStripeEvent({
+        id: 'evt_paid_reservation',
+        type: 'checkout.session.completed',
+        data: {
+            object: {
+                metadata: { bookingId: 'a7e4f8e1-0ab3-4f90-b8d2-70a6e45111e8' },
+                payment_status: 'paid',
+                payment_intent: 'pi_reservation',
+            },
+        },
+    });
+
+    assert.ok(modelCalls.some((call) => call.sql?.includes('UPDATE reservations SET isPaid = TRUE')));
+    const paidUpdate = modelCalls.find((call) => call.sql?.includes("status = 'pending_payment' OR"));
+    assert.ok(Boolean(paidUpdate));
+    assert.ok(modelCalls.includes('commit'));
+});
+
+test('existing reservation checkout is unavailable and cannot create Stripe sessions', async (t) => {
+    checkoutCalls.length = 0;
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const token = jwt.sign({ id: 23 }, process.env.JWT_SECRET);
+    const started = await fetch(`${base}/user/reservations/a7e4f8e1-0ab3-4f90-b8d2-70a6e45111e8/checkout`, {
+        method: 'POST',
+        headers: {
+            Origin: process.env.FRONTEND_ORIGIN,
+            Cookie: `authToken=${token}`,
+        },
+    });
+    assert.equal(started.status, 503);
+    assert.ok((await started.json()).error.includes('temporarily unavailable'));
+    assert.equal(checkoutCalls.length, 0);
+
+    const invalid = await fetch(`${base}/user/reservations/not-a-uuid/checkout`, {
+        method: 'POST',
+        headers: { Origin: process.env.FRONTEND_ORIGIN, Cookie: `authToken=${token}` },
+    });
+
+    assert.equal(invalid.status, 404);
+});
+
+test('expiry and failed payment events do not release advance reservation seats', async () => {
+    for (const status of ['unpaid', 'pending_payment']) {
+        for (const type of ['checkout.session.expired', 'checkout.session.async_payment_failed']) {
+            modelCalls.length = 0;
+            modelQueryHandler = async (sql) => {
+                if (sql.includes('INSERT IGNORE INTO stripe_webhook_events')) return [{ affectedRows: 1 }];
+                if (sql.startsWith('SELECT status, advance_reservation AS advanceReservation,')) {
+                    return [[{ status, advanceReservation: 1 }]];
+                }
+                return [{ affectedRows: 1 }];
+            };
+            await paymentModelDb.processStripeEvent({
+                id: `evt_${status}_${type}`,
+                type,
+                data: { object: { metadata: { bookingId: 'reservation' } } },
+            });
+            assert.equal(modelCalls.some((call) => call.sql?.startsWith('DELETE FROM reservations')), false);
+            assert.equal(modelCalls.some((call) => call.sql?.startsWith('UPDATE ticket_bookings')), false);
+            assert.ok(modelCalls.includes('commit'));
+        }
+    }
+});
+
+test('late payments for cancelled reservations require reconciliation', async () => {
+    modelCalls.length = 0;
+    modelQueryHandler = async (sql) => {
+        if (sql.includes('INSERT IGNORE INTO stripe_webhook_events')) return [{ affectedRows: 1 }];
+        if (sql.startsWith('SELECT status, advance_reservation AS advanceReservation,')) {
+            return [[{ status: 'cancelled', advanceReservation: 1 }]];
+        }
+        return [{ affectedRows: 1 }];
+    };
+    await assert.rejects(paymentModelDb.processStripeEvent({
+        id: 'evt_late_payment',
+        type: 'checkout.session.completed',
+        data: { object: { metadata: { bookingId: 'reservation' }, payment_status: 'paid' } },
+    }), (error) => error.message.includes('manual payment reconciliation is required'));
+    assert.ok(modelCalls.includes('rollback'));
+});
+
+test('legacy payment events cannot settle a new pending reservation attempt', async () => {
+    modelCalls.length = 0;
+    modelQueryHandler = async (sql) => {
+        if (sql.includes('INSERT IGNORE INTO stripe_webhook_events')) return [{ affectedRows: 1 }];
+        if (sql.startsWith('SELECT status, advance_reservation AS advanceReservation,')) {
+            return [[{ status: 'pending_payment', advanceReservation: 1 }]];
+        }
+        return [{ affectedRows: 1 }];
+    };
+    await assert.rejects(paymentModelDb.processStripeEvent({
+        id: 'evt_old', type: 'checkout.session.completed',
+        data: { object: { metadata: { bookingId: 'reservation' }, payment_status: 'paid', payment_intent: 'pi_old' } },
+    }), /Unmatched reservation payment/);
+    assert.ok(modelCalls.includes('rollback'));
+    assert.equal(modelCalls.some((call) => call.sql?.startsWith('UPDATE reservations')), false);
+});
+
+test('duplicate reservation events are acknowledged only for the same payment', async () => {
+    modelQueryHandler = async (sql) => {
+        if (sql.includes('INSERT IGNORE INTO stripe_webhook_events')) return [{ affectedRows: 1 }];
+        if (sql.startsWith('SELECT status, advance_reservation AS advanceReservation,')) {
+            return [[{ status: 'paid', advanceReservation: 1, paymentIntentId: 'pi_first' }]];
+        }
+        return [{ affectedRows: 1 }];
+    };
+    const paidEvent = (intent) => ({
+        id: `evt_${intent}`,
+        type: 'checkout.session.completed',
+        data: { object: { metadata: { bookingId: 'reservation' }, payment_status: 'paid', payment_intent: intent } },
+    });
+    modelCalls.length = 0;
+    await paymentModelDb.processStripeEvent(paidEvent('pi_first'));
+    assert.ok(modelCalls.includes('commit'));
+    modelCalls.length = 0;
+    await assert.rejects(paymentModelDb.processStripeEvent(paidEvent('pi_second')),
+        (error) => error.message.includes('additional reservation payment'));
+    assert.ok(modelCalls.includes('rollback'));
+});
+
+test('paid events for missing bookings are not silently acknowledged', async () => {
+    modelCalls.length = 0;
+    modelQueryHandler = async (sql) => {
+        if (sql.includes('INSERT IGNORE INTO stripe_webhook_events')) return [{ affectedRows: 1 }];
+        if (sql.startsWith('SELECT status, advance_reservation AS advanceReservation,')) return [[]];
+        return [{ affectedRows: 1 }];
+    };
+    await assert.rejects(paymentModelDb.processStripeEvent({
+        id: 'evt_missing_booking',
+        type: 'checkout.session.completed',
+        data: { object: { metadata: { bookingId: 'missing' }, payment_status: 'paid' } },
+    }), (error) => error.message.includes('manual payment reconciliation is required'));
+    assert.ok(modelCalls.includes('rollback'));
+});
+
 test('starts checkout from a real screening id and persists the generated session reference', async (t) => {
+    checkoutCalls.length = 0;
+    pendingBookings.length = 0;
     const server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     t.after(() => new Promise((resolve, reject) => {

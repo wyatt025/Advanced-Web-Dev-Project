@@ -167,6 +167,12 @@
   font-size: 1rem;
 }
 
+.employee-password-form {
+  display: grid;
+  gap: 16px;
+  max-width: 460px;
+}
+
 .employee-card-list {
   display: grid;
   gap: 14px;

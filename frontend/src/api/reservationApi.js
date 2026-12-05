@@ -1,5 +1,5 @@
-async function reservationRequest(path = '', options = {}) {
-  const response = await fetch(`/api/user/reservations${path}`, {
+async function userRequest(path = '', options = {}) {
+  const response = await fetch(`/api/user${path}`, {
     cache: 'no-store',
     credentials: 'same-origin',
     ...options,
@@ -14,10 +14,13 @@ async function reservationRequest(path = '', options = {}) {
   return data
 }
 
-export const getReservations = (signal) => reservationRequest('', { signal })
-export const createReservation = (screeningId, seatIds) => reservationRequest('', {
+export const getReservations = (signal) => userRequest('/reservations', { signal })
+export const createReservation = (screeningId, seatIds) => userRequest('/reservations', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ screeningId, seatIds }),
 })
-export const cancelReservation = (id) => reservationRequest(`/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const cancelReservation = (id) => userRequest(`/reservations/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const getReservationCheckoutAvailability = (signal) => userRequest('/reservation-checkout-availability', { signal })
+export const startReservationCheckout = (id) => userRequest(`/reservations/${encodeURIComponent(id)}/checkout`, { method: 'POST' })
+export const cancelReservationCheckout = (id) => userRequest(`/reservations/${encodeURIComponent(id)}/checkout/cancel`, { method: 'POST' })

@@ -64,14 +64,28 @@ Unpaid seats become available at the deadline; the reservation and its original
 seat numbers remain in the admin history. Moving a screening also moves active
 reservation deadlines; reservations already expired are not revived. Signed-in
 customers can also create reservations, view their own reservation history,
-and cancel an active unpaid reservation. Online payment for an existing
-reservation is not yet available; customers can pay at the cinema.
+and cancel an active unpaid reservation. Online payment for existing
+reservations is enabled by default; set `RESERVATION_CHECKOUT_ENABLED=false`
+to disable new attempts. See the backend README for test-mode deployment and
+recovery instructions. Any sessions created by the earlier
+implementation must be reconciled with Stripe separately.
+Apply `migrations/20261205_reservation_payment_hold.sql` after the employee
+screening seats migration before deploying the new backend. It creates the
+payment-attempt table and grants the auth role access. Pending
+advance-reservation seats remain unavailable regardless of the checkout hold
+timer; ordinary ticket checkout holds still expire as before. Screenings with
+a pending advance-reservation payment cannot be changed or deleted, and their
+movies cannot be deleted. Unresolved payments require reconciliation.
+Paid events for missing bookings, late reservation payments, or additional
+payments against an already-paid reservation are logged as reconciliation
+errors and rejected so Stripe can retry; these errors require staff review.
 Customers may select up to six seats per checkout or advance reservation.
 Each signed-in account can have one active checkout and one active unpaid
 advance reservation across all screenings; an unpaid reservation does not
 prevent a ticket checkout, but an active checkout prevents starting another
-checkout or reservation. A checkout that expires without payment no longer
-blocks a new transaction. Guest checkout has the six-seat limit but does not
+checkout or reservation. An ordinary ticket checkout that expires without
+payment no longer blocks a new transaction; a pending advance-reservation
+payment remains blocked until its outcome is resolved. Guest checkout has the six-seat limit but does not
 yet limit the number of simultaneous checkouts. Admin-created bookings are not
 subject to these customer limits.
 Pending-payment checkout bookings cannot be deleted from the admin interface.
@@ -97,8 +111,8 @@ Advance reservations require a registered customer and expire two hours
 before the screening if unpaid. Under Tickets, employees can also create unpaid
 bookings for guests or registered customers, record in-person payments, and
 view paid receipts. Paid advance reservations appear in both lists. Employees
-can cancel unpaid bookings, search registered users, and mark available
-screening seats taken or reopen seats blocked by staff.
+can cancel unpaid bookings, change their own password, search registered users,
+and mark available screening seats taken or reopen seats blocked by staff.
 
 # Admin locations
 
@@ -120,8 +134,8 @@ Admin-created registered accounts have no usable password until a future email
 verification and password-setup flow is implemented. The database stores the
 marker `!pending-password-setup`, not a password; login rejects that marker.
 Employee and admin passwords are generated and displayed once after creation;
-securely pass them to the account holder. Password changes are not implemented
-yet. Deleting a user can cascade-delete reservations, and does not refund paid
+securely pass them to the account holder. Employees can later change their own
+password from the employee desk. Deleting a user can cascade-delete reservations, and does not refund paid
 bookings or notify customers. Deletion is blocked for pending-payment bookings
 and for the admin's own account.
 

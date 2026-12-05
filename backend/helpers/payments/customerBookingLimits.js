@@ -7,11 +7,12 @@ async function checkCustomerBookingLimits(connection, userId, creatingReservatio
     }
     const [checkouts] = await connection.execute(
         `SELECT id FROM ticket_bookings
-         WHERE user_id = ? AND status = 'pending_payment' AND hold_expires_at > UTC_TIMESTAMP()
+         WHERE user_id = ? AND status = 'pending_payment'
+           AND (advance_reservation = TRUE OR hold_expires_at > UTC_TIMESTAMP())
          LIMIT 1 FOR UPDATE`, [userId]
     );
     if (checkouts.length) {
-        const error = new Error('Complete your current checkout or wait for it to expire before starting another transaction.');
+        const error = new Error('Complete or resolve your current checkout before starting another transaction.');
         error.code = 'ACTIVE_CUSTOMER_BOOKING';
         throw error;
     }

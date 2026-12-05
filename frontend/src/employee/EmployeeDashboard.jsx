@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { logout } from '../api/authApi.js'
 import {
   cancelEmployeeReservation,
+  changeEmployeePassword,
   employeeReservationFormApi,
   getEmployeeReservations,
   getEmployeeScreening,
@@ -25,6 +26,7 @@ const menuItems = [
   ['users', 'Users'],
   ['tickets', 'Tickets'],
   ['screenings', 'Screenings'],
+  ['password', 'Password'],
 ]
 
 const statusLabels = {
@@ -53,6 +55,8 @@ export default function EmployeeDashboard({ onSessionChange }) {
   const [seatChanges, setSeatChanges] = useState([])
   const [savingSeats, setSavingSeats] = useState(false)
   const [expandedTicket, setExpandedTicket] = useState(null)
+  const [password, setPassword] = useState('')
+  const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -315,6 +319,25 @@ export default function EmployeeDashboard({ onSessionChange }) {
     setSelectedScreening(null)
     setSeatChanges([])
     setExpandedTicket(null)
+    setPassword('')
+    setPasswordConfirmation('')
+  }
+
+  async function handlePasswordChange(event) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await changeEmployeePassword(password, passwordConfirmation)
+      setPassword('')
+      setPasswordConfirmation('')
+      setNotice('Password changed.')
+    } catch (changeError) {
+      setError(changeError.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const searchText = lookupQuery.trim().toLocaleLowerCase()
@@ -499,6 +522,23 @@ export default function EmployeeDashboard({ onSessionChange }) {
           </button>)}</div>
             : <p>{screenings.length ? 'No screenings match your search.' : 'No upcoming screenings are available.'}</p>}
         </>}
+      </section>}
+
+      {view === 'password' && <section className="employee-panel" aria-labelledby="employee-password-title">
+        <h2 id="employee-password-title">Change password</h2>
+        <form className="employee-password-form" onSubmit={handlePasswordChange}>
+          <label className="employee-search"><span>New password</span>
+            <input type="password" autoComplete="new-password" value={password}
+              onChange={(event) => setPassword(event.target.value)} />
+          </label>
+          <label className="employee-search"><span>Confirm new password</span>
+            <input type="password" autoComplete="new-password" value={passwordConfirmation}
+              onChange={(event) => setPasswordConfirmation(event.target.value)} />
+          </label>
+          <button className="employee-button employee-button--primary" type="submit" disabled={busy}>
+            {busy ? 'Saving…' : 'Save password'}
+          </button>
+        </form>
       </section>}
 
       {(view === 'new-reservation' || view === 'new-ticket') && <ReservationForm
