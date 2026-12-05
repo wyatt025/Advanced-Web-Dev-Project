@@ -6,7 +6,8 @@ import { cancelSelection, forgetSelection, loadSelection, updateSelection } from
 import { getMovie } from '../api/moviesApi.js'
 import BuyTickets from './BuyTickets.jsx'
 import TicketNoticeDialog from '../components/TicketNoticeDialog.jsx'
-import { hasAvailableRegularSeat, regularSeats, MAX_CUSTOMER_SEATS, toggleCustomerSeat, leavesSeatGap } from '../utils/screeningAvailability.js'
+import WheelchairSpaces from '../components/WheelchairSpaces.jsx'
+import { confirmWheelchairSelection, formatSeat, hasAvailableSeat, regularSeats, MAX_CUSTOMER_SEATS, toggleCustomerSeat, leavesSeatGap } from '../utils/screeningAvailability.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { formatSelectionTime, selectionDeadline } from '../utils/selectionTimer.js'
 import { selectionHoldsEnabled as isSelectionHoldsEnabled } from '../utils/selectionHoldsEnabled.js'
@@ -152,7 +153,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
     )
   }
   const availableScreenings = movie.screenings.filter((screening) =>
-    hasAvailableRegularSeat(screening) || (String(screening.id) === selectedScreeningId && selectedSeats.length > 0))
+    hasAvailableSeat(screening) || (String(screening.id) === selectedScreeningId && selectedSeats.length > 0))
   const cinemas = [...new Map(
     availableScreenings.map((screening) => [screening.cinemaId, screening.cinema])
   )]
@@ -165,7 +166,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   const seats = selectedScreening ? regularSeats(selectedScreening) : []
   const rowCount = Math.ceil(seats.length / seatsPerRow)
   const rows = Array.from({ length: rowCount }, (_, index) => rowCount - index)
-  const accessibleSeatCount = selectedScreening?.accessibleSeatCount || 0
+  const regularSelection = selectedSeats.filter((seat) => seats.includes(seat))
 
   async function toggleSeat(seat) {
     if (holdBusy.current || isCheckingOut || !selectedScreening ||
@@ -186,8 +187,9 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
           setMovieResult({ key: requestKey, movie: latestMovie })
         }
       }
-      if (!leavesSeatGap(selectedSeats) && leavesSeatGap(nextSeats)) setGapWarning(true)
-      if (!leavesSeatGap(nextSeats)) setGapWarning(false)
+      const nextRegularSeats = nextSeats.filter((item) => seats.includes(item))
+      if (!leavesSeatGap(regularSelection) && leavesSeatGap(nextRegularSeats)) setGapWarning(true)
+      if (!leavesSeatGap(nextRegularSeats)) setGapWarning(false)
       setBooking({ key: requestKey, cinemaId: selectedCinemaId, screeningId: selectedScreeningId, seats: nextSeats })
     } catch (error) {
       if (error.code === 'SELECTION_EXPIRED') setTimedOut(true)
@@ -321,7 +323,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
       {selectionHoldsEnabled && <div className="ticket-selection-timer" role="timer">
         Time remaining: {formatSelectionTime(selection.deadline, now)}
       </div>}
-      {gapWarning && leavesSeatGap(selectedSeats) && <TicketNoticeDialog
+      {gapWarning && leavesSeatGap(regularSelection) && <TicketNoticeDialog
         title="Seat selection request"
         message="To avoid inconvenience, please select adjacent seats in the same row."
         onDismiss={() => setGapWarning(false)}
@@ -348,7 +350,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
           <h2 id="cinema-title">Choose a cinema</h2>
         </div>
         {cinemas.length === 0 ? (
-          <p>No screenings with available regular seats are currently available.</p>
+          <p>No screenings with available seats are currently available.</p>
         ) : (
           <div className="ticket-times" role="group" aria-label="Cinema">
             {cinemas.map(([id, name]) => (
@@ -435,24 +437,13 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
             )
           })}
         </div>
-        <div className="ticket-wheelchair-row">
-          <p>Wheelchair space booking is not available yet.</p>
-          <div
-            className="ticket-wheelchair-slots"
-            role="img"
-            aria-label={`${accessibleSeatCount} wheelchair spaces, booking not available`}
-          >
-            {Array.from({length: accessibleSeatCount}, (_, index) => (
-              <span className="ticket-wheelchair-slot" key={index}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="10" cy="4" r="2" />
-                  <path d="m9 8-2 6h6l2 4h4m-9-10 5 2 2 5h3" />
-                  <path d="M13 16a6 6 0 1 1-5-7" />
-                </svg>
-              </span>
-            ))}
-          </div>
-        </div>
+        <WheelchairSpaces screening={selectedScreening} selected={selectedSeats}
+          disabled={holdUpdating || isCheckingOut}
+          onToggle={(seat) => {
+            if (confirmWheelchairSelection(selectedSeats.includes(seat), window.confirm.bind(window))) {
+              toggleSeat(seat)
+            }
+          }} />
         <div className="ticket-screen" aria-label="Screen at the front of the auditorium">
           <span>SCREEN</span>
         </div>
@@ -475,7 +466,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
             {selectedScreening
               ? formatScreeningDate(selectedScreening.date)
               : 'Choose a screening time'}
-            {selectedSeats.length ? ` · ${selectedSeats.join(', ')}` : ''}
+            {selectedSeats.length ? ` · ${selectedSeats.map((seat) => formatSeat(seat, selectedScreening)).join(', ')}` : ''}
           </span>
           <span>Seats are held for a limited time after you continue to checkout.</span>
           <span>Maximum {MAX_CUSTOMER_SEATS} seats per checkout or reservation.</span>

@@ -224,21 +224,41 @@
 
 .ticket-wheelchair-slot {
   display: grid;
-  aspect-ratio: 1;
+  min-height: 36px;
+  padding: 2px;
   place-items: center;
   border: 1px solid #75643f;
   border-radius: 6px;
   color: #e8d99e;
   background: rgba(212, 175, 55, 0.12);
+  font: inherit;
+  font-size: 10px;
 }
 
 .ticket-wheelchair-slot svg {
-  width: 70%;
+  width: 20px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.7;
+}
+
+.ticket-wheelchair-slot.is-selected {
+  border-color: #9ad2a7;
+  color: #101810;
+  background: #83bd91;
+}
+
+.ticket-wheelchair-slot.is-reserved {
+  border-color: #c62828;
+  color: #fff;
+  background: #c62828;
+}
+
+.ticket-wheelchair-slot:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
 }
 
 .ticket-legend {

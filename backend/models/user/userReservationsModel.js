@@ -21,7 +21,8 @@ async function list(userId) {
             DATE_FORMAT(b.paid_at, '%Y-%m-%dT%H:%i:%s.000Z') AS paidAt,
             DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s.000Z') AS screeningDate,
             DATE_FORMAT(DATE_SUB(s.date, INTERVAL 2 HOUR), '%Y-%m-%dT%H:%i:%s.000Z') AS deadline,
-            c.name AS cinemaName, a.name AS auditoriumName
+            c.name AS cinemaName, a.name AS auditoriumName,
+            a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount
          FROM ticket_bookings b
          JOIN screenings s ON s.id = b.screening_id
          JOIN movies m ON m.id = s.movie_id
@@ -40,6 +41,7 @@ async function create(user, screeningId, seatIds, selection = null) {
     validateCustomerSeatCount(seatIds);
     return transaction(pools.auth, 'User reservation', async (connection) => {
         await checkCustomerBookingLimits(connection, user.id, true);
+        await connection.execute('SELECT id FROM screenings WHERE id = ? FOR UPDATE', [screeningId]);
         const [screenings] = await connection.execute(
             `SELECT s.id, s.auditorium_id AS auditoriumId, a.maxSeats AS seatCapacity,
                     a.accessibleSeats AS accessibleSeatCount

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { getBooking } from '../api/paymentApi.js';
 import TicketReceiptQr from '../components/TicketReceiptQr.jsx';
 import { formatScreeningDate } from '../utils/screeningDates.js';
+import { formatSeat } from '../utils/screeningAvailability.js';
 import './PaymentPages.css';
 
 function formatAmount(cents) {
@@ -71,7 +72,7 @@ export function Success() {
             <div>
               <dt>Seats</dt>
               <dd className="payment-receipt__seats">
-                {booking.seatIds.map((seat) => <span key={seat}>{seat}</span>)}
+                {booking.seatIds.map((seat) => <span key={seat}>{formatSeat(seat, booking)}</span>)}
               </dd>
             </div>
             <div>
@@ -125,7 +126,7 @@ export function Success() {
             <div>
               <dt>Seats</dt>
               <dd className="payment-receipt__seats">
-                {booking.seatIds.map((seat) => <span key={seat}>{seat}</span>)}
+                {booking.seatIds.map((seat) => <span key={seat}>{formatSeat(seat, booking)}</span>)}
               </dd>
             </div>
             <div>
@@ -177,7 +178,7 @@ export function Success() {
             <div>
               <dt>Seats</dt>
               <dd className="payment-receipt__seats">
-                {booking.seatIds.map((seat) => <span key={seat}>{seat}</span>)}
+                {booking.seatIds.map((seat) => <span key={seat}>{formatSeat(seat, booking)}</span>)}
               </dd>
             </div>
             <div>

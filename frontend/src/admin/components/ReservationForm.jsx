@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { searchReservationUsers, createAdminReservation, getAdminScreenings, getAdminScreening } from '../../api/adminApi.js'
 import { formatScreeningDate } from '../../utils/screeningDates.js'
 import SeatPicker from './SeatPicker.jsx'
+import { formatSeat } from '../../utils/screeningAvailability.js'
 
 const adminReservationApi = {
   searchUsers: searchReservationUsers,
@@ -126,7 +127,7 @@ export default function ReservationForm({
         {screening && <p>Selected screening: {screening.title} — {formatScreeningDate(screening.date)} — {screening.auditorium}, {screening.cinema}</p>}
       </div>
       {screening && <SeatPicker screening={screening} selected={seats} onChange={setSeats} />}
-      <p>Selected seats: {seats.join(', ') || 'none'}</p>
+      <p>Selected seats: {seats.map((seat) => formatSeat(seat, screening)).join(', ') || 'none'}</p>
       <div className="admin-screening-form__actions">
         <button type="submit" className="admin-action admin-action--green">Confirm</button>
         <button type="button" className="admin-action admin-action--gold" onClick={onCancel}>Cancel</button>

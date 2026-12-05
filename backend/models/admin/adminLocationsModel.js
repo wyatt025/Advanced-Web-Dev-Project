@@ -83,6 +83,11 @@ module.exports = {
                      WHERE s.auditorium_id = ? LIMIT 1 FOR UPDATE`, [id]
                 );
                 if (reservations.length) throw conflict('Seat counts cannot be changed while this theater has reservations.');
+                const [taken] = await connection.execute(
+                    `SELECT t.seatNumber FROM v_taken_seats t JOIN screenings s ON s.id = t.screening_id
+                     WHERE s.auditorium_id = ? LIMIT 1`, [id]
+                );
+                if (taken.length) throw conflict('Seat counts cannot be changed while this theater has held or blocked seats.');
             }
             await connection.execute('UPDATE auditoriums SET name = ?, isOpen = ?, maxSeats = ?, accessibleSeats = ? WHERE id = ?',
                 [data.name, data.isOpen, data.maxSeats, data.accessibleSeats, id]);

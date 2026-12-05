@@ -1,5 +1,6 @@
 import { screeningDateParts } from '../../utils/screeningDates.js'
-import { regularSeats, reservedRegularSeatCount } from '../../utils/screeningAvailability.js'
+import { accessibleSeats, regularSeats, reservedRegularSeatCount } from '../../utils/screeningAvailability.js'
+import WheelchairSpaces from '../../components/WheelchairSpaces.jsx'
 
 export default function ScreeningDetails({ screening, onBack, onEdit, onMovie, onReservations }) {
   const seats = regularSeats(screening)
@@ -27,9 +28,9 @@ export default function ScreeningDetails({ screening, onBack, onEdit, onMovie, o
         </div>
         <div className="admin-screening-counts">
           <p><strong>Seats Reserved:</strong> {reservedRegularSeatCount(screening)} / {seats.length}</p>
-          <p><strong>Handicap Spots:</strong> <span className="admin-screening-count-unavailable" tabIndex={0} aria-label="Accessible reservation count unavailable"><span className="admin-screening-count-tooltip" aria-hidden="true">Accessible reservation count is unavailable</span></span> / {screening.accessibleSeatCount}</p>
+          <p><strong>Wheelchair spaces taken:</strong> {accessibleSeats(screening).filter((seat) => taken.has(seat)).length} / {screening.accessibleSeatCount}</p>
         </div>
-        <p className="admin-screening-count-note">Counts and seat markings include database reservations only. Payment bookings may not be included.</p>
+        <p className="admin-screening-count-note">Counts and seat markings include reservations, active seat holds, and staff blocks.</p>
         <section className="admin-screening-layout" aria-label="Screening seating layout">
           <div className="ticket-seat-map">
             {rows.map((position) => {
@@ -41,13 +42,7 @@ export default function ScreeningDetails({ screening, onBack, onEdit, onMovie, o
               </div>
             })}
           </div>
-          <div className="ticket-wheelchair-row">
-            <div className="ticket-wheelchair-slots" role="img" aria-label={`${screening.accessibleSeatCount} wheelchair spaces, booking not available`}>
-              {Array.from({ length: screening.accessibleSeatCount }, (_, index) => <span className="ticket-wheelchair-slot" key={index}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="4" r="2" /><path d="m9 8-2 6h6l2 4h4m-9-10 5 2 2 5h3" /><path d="M13 16a6 6 0 1 1-5-7" /></svg>
-              </span>)}
-            </div>
-          </div>
+          <WheelchairSpaces screening={screening} />
           <div className="ticket-legend"><span><i className="ticket-legend__seat" /> Available</span><span><i className="ticket-legend__seat is-reserved" /> Reserved</span></div>
         </section>
       </div>

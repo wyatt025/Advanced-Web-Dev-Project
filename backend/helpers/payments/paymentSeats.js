@@ -20,6 +20,15 @@ function regularSeatNumbers(seatCapacity, accessibleSeatCount) {
     );
 }
 
+function accessibleSeatNumbers(seatCapacity, accessibleSeatCount) {
+    regularSeatNumbers(seatCapacity, accessibleSeatCount);
+    const regularCount = seatCapacity - accessibleSeatCount;
+    return Array.from({ length: accessibleSeatCount }, (_, index) => {
+        const position = regularCount + index;
+        return position >= 12 ? position + 2 : position + 1;
+    });
+}
+
 function normalizeSeatIds(seatIds, seatCapacity, accessibleSeatCount) {
     if (!Array.isArray(seatIds) || seatIds.length === 0) {
         throw paymentError('INVALID_SEATS', 'Choose at least one seat.');
@@ -33,7 +42,10 @@ function normalizeSeatIds(seatIds, seatCapacity, accessibleSeatCount) {
         throw paymentError('INVALID_SEATS', 'Each seat can only be selected once.');
     }
 
-    const availableSeatNumbers = new Set(regularSeatNumbers(seatCapacity, accessibleSeatCount));
+    const availableSeatNumbers = new Set([
+        ...regularSeatNumbers(seatCapacity, accessibleSeatCount),
+        ...accessibleSeatNumbers(seatCapacity, accessibleSeatCount),
+    ]);
     if (seatIds.some((seatId) => !availableSeatNumbers.has(seatId))) {
         throw paymentError('INVALID_SEATS', 'One or more selected seats are not available for booking.');
     }
@@ -65,6 +77,7 @@ module.exports = {
     HOLD_SECONDS,
     HOLD_GRACE_SECONDS,
     MAX_CUSTOMER_SEATS,
+    accessibleSeatNumbers,
     normalizeSeatIds,
     priceToCents,
     regularSeatNumbers,

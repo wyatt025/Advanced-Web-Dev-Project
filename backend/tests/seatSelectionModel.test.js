@@ -91,6 +91,18 @@ test('replaces selected seats under the screening lock and preserves the deadlin
     assert.ok(calls.includes('commit'));
 });
 
+test('holds wheelchair spaces using the same screening lock and availability check', async () => {
+    assert.deepEqual(await model.setSeats({ id: 'selection', token, screeningId: 8, seatIds: [20, 1] }),
+        { screeningId: 8, seatIds: [1, 20] });
+    assert.ok(calls.some((call) => call.sql?.startsWith('SELECT id FROM screenings') && call.sql.includes('FOR UPDATE')));
+    const inserts = calls.filter((call) => call.sql?.startsWith('INSERT INTO seat_selection_holds'));
+    assert.deepEqual(inserts.map((call) => call.params[2]), [1, 20]);
+    calls = []; taken = true;
+    await assert.rejects(model.setSeats({ id: 'selection', token, screeningId: 8, seatIds: [20] }),
+        { code: 'SEAT_UNAVAILABLE' });
+    assert.ok(calls.includes('rollback'));
+});
+
 test('rejects expired, consumed, cross-screening and unavailable seat changes', async () => {
     for (const candidate of [
         { movieId: 3, screeningId: null, state: 'open', active: 0 },

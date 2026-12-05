@@ -10,6 +10,7 @@ import {
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { requiresAgeId } from '../utils/ageRating.js'
 import AgeIdNotice from '../components/AgeIdNotice.jsx'
+import { formatSeat } from '../utils/screeningAvailability.js'
 import './UserPage.css'
 
 function ticketReceiptText(ticket) {
@@ -21,7 +22,7 @@ function ticketReceiptText(ticket) {
     `Screening: ${formatScreeningDate(ticket.screeningDate)}`,
     `Cinema: ${ticket.cinemaName}`,
     `Auditorium: ${ticket.auditoriumName}`,
-    `Seats: ${ticket.seatIds.join(', ')}`,
+    `Seats: ${ticket.seatIds.map((seat) => formatSeat(seat, ticket)).join(', ')}`,
     `Paid: €${(ticket.totalAmountCents / 100).toFixed(2)}`,
     ...(requiresAgeId(ticket.movieRating)
       ? [`Age rating ${ticket.movieRating}: Please bring ID to verify your age.`] : []),
@@ -198,7 +199,7 @@ function UserPage() {
                       </p>
                     </div>
                     <div className="user-ticket__details">
-                      <span>Seats: {ticket.seatIds.join(', ')}</span>
+                      <span>Seats: {ticket.seatIds.map((seat) => formatSeat(seat, ticket)).join(', ')}</span>
                       <span>€{(ticket.totalAmountCents / 100).toFixed(2)}</span>
                       <span>Paid: {formatScreeningDate(ticket.paidAt)}</span>
                       <AgeIdNotice rating={ticket.movieRating} />
@@ -230,7 +231,7 @@ function UserPage() {
                     <p>Payment deadline: {formatScreeningDate(reservation.deadline)}</p>
                   </div>
                   <div className="user-ticket__details">
-                    <span>Seats: {reservation.seats.join(', ')}</span>
+                    <span>Seats: {reservation.seats.map((seat) => formatSeat(seat, reservation)).join(', ')}</span>
                     <span>{reservation.status === 'unpaid' ? 'Unpaid' : reservation.status === 'pending_payment' ? 'Payment in progress' : reservation.status}</span>
                     {reservation.status === 'pending_payment' && <p>Your seats remain held while payment is confirmed. Contact the cinema if the outcome cannot be confirmed.</p>}
                     {reservation.status === 'unpaid' && checkoutEnabled && <button type="button" disabled={Boolean(paymentAction || cancelling)}

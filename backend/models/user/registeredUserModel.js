@@ -13,6 +13,7 @@ async function getRegisteredProfile(userId) {
                 m.title AS movieTitle, m.rated AS movieRating,
                 DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s.000Z') AS screeningDate,
                 c.name AS cinemaName, a.name AS auditoriumName,
+                a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount,
                 r.seatNumber
          FROM ticket_bookings b
          JOIN screenings s ON s.id = b.screening_id
@@ -37,6 +38,8 @@ async function getRegisteredProfile(userId) {
                 screeningDate: ticketRow.screeningDate,
                 cinemaName: ticketRow.cinemaName,
                 auditoriumName: ticketRow.auditoriumName,
+                seatCapacity: ticketRow.seatCapacity,
+                accessibleSeatCount: ticketRow.accessibleSeatCount,
                 seatIds: [],
             };
             ticketsById.set(ticket.id, ticket);

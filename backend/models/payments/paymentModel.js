@@ -51,7 +51,7 @@ const paymentModel = {
             if (userId) await checkCustomerBookingLimits(connection, userId, false);
             const [lockedScreenings] = await connection.execute(
                 `SELECT id FROM screenings
-                 WHERE id = ? AND date > UTC_TIMESTAMP()`,
+                 WHERE id = ? AND date > UTC_TIMESTAMP() FOR UPDATE`,
                 [screeningId]
             );
             if (!lockedScreenings.length) {
@@ -183,6 +183,7 @@ const paymentModel = {
                         m.title AS movieTitle, m.rated AS movieRating,
                         DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s.000Z') AS screeningDate,
                         c.name AS cinemaName, a.name AS auditoriumName,
+                        a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount,
                         r.seatNumber
                  FROM ticket_bookings b
                  JOIN screenings s ON s.id = b.screening_id
@@ -204,6 +205,8 @@ const paymentModel = {
                 screeningDate: rows[0].screeningDate,
                 cinemaName: rows[0].cinemaName,
                 auditoriumName: rows[0].auditoriumName,
+                seatCapacity: rows[0].seatCapacity,
+                accessibleSeatCount: rows[0].accessibleSeatCount,
                 seatIds: rows.filter((row) => row.seatNumber !== null).map((row) => row.seatNumber),
             };
         });

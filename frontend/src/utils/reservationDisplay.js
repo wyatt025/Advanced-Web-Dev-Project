@@ -1,4 +1,6 @@
-export function summarizeReservationSeats(seats) {
+import { formatSeat } from './screeningAvailability.js'
+
+export function summarizeReservationSeats(seats, screening = null) {
   if (!seats.length) return 'None'
-  return `${seats.slice(0, 3).join(', ')}${seats.length > 3 ? ' ...' : ''}`
+  return `${seats.slice(0, 3).map((seat) => formatSeat(seat, screening)).join(', ')}${seats.length > 3 ? ' ...' : ''}`
 }
