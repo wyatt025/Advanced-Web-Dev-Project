@@ -14,6 +14,7 @@ const { emailAddress } = require('../helpers/validation/emailAddress');
 
 let modelQueryHandler = async () => [[]];
 const modelCalls = [];
+let loyaltyPaidTickets = 0;
 const modelConnection = {
     async beginTransaction() { modelCalls.push('begin'); },
     async commit() { modelCalls.push('commit'); },
@@ -23,6 +24,7 @@ const modelConnection = {
         modelCalls.push({ sql, params });
         if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
         if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
+        if (sql.startsWith('SELECT paid_tickets AS paidTickets')) return [[{ paidTickets: loyaltyPaidTickets, pendingBookingId: null }]];
         return modelQueryHandler(sql, params);
     },
 };
@@ -67,6 +69,7 @@ const paymentModel = {
             title: 'Example Movie',
             seatIds: booking.seatIds,
             amountCents: 1250,
+            ticketPrices: booking.seatIds.map(() => 1250),
         };
     },
     async attachCheckoutSession(bookingId, sessionId) {
@@ -140,6 +143,82 @@ test('validates seat layout, checkout email, and integer Stripe prices', () => {
     assert.equal(emailAddress('invalid'), null);
     assert.equal(priceToCents('12.50'), 1250);
     assert.throws(() => priceToCents('1.234'), { code: 'INVALID_PRICE' });
+});
+
+test('ordinary checkout saves the rounded new movie price per ticket', async () => {
+    modelCalls.length = 0;
+    modelQueryHandler = async (sql) => {
+        if (sql.startsWith('SELECT id FROM screenings')) return [[{ id: 8 }]];
+        if (sql.includes('SELECT s.id, s.auditorium_id')) return [[{
+            id: 8, auditoriumId: 4, title: 'Movie', price: '12.50', isNewMovie: 1,
+            seatCapacity: 18, accessibleSeatCount: 2,
+        }]];
+        if (sql.includes('SELECT seatNumber FROM v_taken_seats')) return [[]];
+        return [{ affectedRows: 1 }];
+    };
+    const booking = await paymentModelDb.createPendingBooking({
+        id: 'booking', screeningId: 8, seatIds: [1, 2], email: 'buyer@example.com',
+        checkoutExpiresAt: 1800000000,
+    });
+    assert.equal(booking.amountCents, 1438);
+    assert.deepEqual(booking.ticketPrices, [1438, 1438]);
+    assert.equal(booking.totalAmountCents, 2876);
+    const insert = modelCalls.find((call) => call.sql?.startsWith('INSERT INTO ticket_bookings'));
+    assert.equal(insert.params[4], 2876);
+});
+
+test('ordinary checkout stores child choices and mixed ticket prices', async () => {
+    modelCalls.length = 0;
+    modelQueryHandler = async (sql) => {
+        if (sql.startsWith('SELECT id FROM screenings')) return [[{ id: 8 }]];
+        if (sql.includes('SELECT s.id, s.auditorium_id')) return [[{
+            id: 8, auditoriumId: 4, title: 'Movie', price: '12.50', isNewMovie: 1,
+            seatCapacity: 18, accessibleSeatCount: 2,
+        }]];
+        if (sql.includes('SELECT seatNumber FROM v_taken_seats')) return [[]];
+        return [{ affectedRows: 1 }];
+    };
+    const booking = await paymentModelDb.createPendingBooking({
+        id: 'booking', screeningId: 8, seatIds: [2, 18], childSeatIds: [18], email: 'buyer@example.com',
+        checkoutExpiresAt: 1800000000,
+    });
+    assert.deepEqual(booking.ticketPrices, [1438, 719]);
+    assert.equal(booking.totalAmountCents, 2157);
+    const inserts = modelCalls.filter((call) => call.sql?.startsWith('INSERT INTO reservations'));
+    assert.deepEqual(inserts.map((call) => [call.params[0], call.params[5]]), [[2, false], [18, true]]);
+    assert.throws(() => paymentModelDb.createPendingBooking({
+        id: 'booking', screeningId: 8, seatIds: [2], childSeatIds: [18], email: 'buyer@example.com',
+        checkoutExpiresAt: 1800000000,
+    }), { code: 'INVALID_TICKET_PRICING' });
+});
+
+test('registered checkout reserves and applies the per-ticket loyalty reward', async () => {
+    modelCalls.length = 0;
+    loyaltyPaidTickets = 9;
+    modelQueryHandler = async (sql) => {
+        if (sql.startsWith('SELECT id FROM users')) return [[{ id: 23 }]];
+        if (sql.startsWith('SELECT id FROM ticket_bookings')) return [[]];
+        if (sql.startsWith('SELECT id FROM screenings')) return [[{ id: 8 }]];
+        if (sql.includes('SELECT s.id, s.auditorium_id')) return [[{
+            id: 8, auditoriumId: 4, title: 'Movie', price: '12.50', isNewMovie: 1,
+            seatCapacity: 18, accessibleSeatCount: 2,
+        }]];
+        if (sql.includes('SELECT seatNumber FROM v_taken_seats')) return [[]];
+        return [{ affectedRows: 1 }];
+    };
+    try {
+        const booking = await paymentModelDb.createPendingBooking({
+            id: 'booking', screeningId: 8, seatIds: [2, 18], childSeatIds: [18], userId: 23,
+            email: 'buyer@example.com', checkoutExpiresAt: 1800000000,
+        });
+        assert.deepEqual(booking.ticketPrices, [719, 719]);
+        assert.equal(booking.totalAmountCents, 1438);
+        const insert = modelCalls.find((call) => call.sql?.startsWith('INSERT INTO ticket_bookings'));
+        assert.deepEqual(insert.params.slice(-2), [true, true]);
+        assert.ok(modelCalls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty SET pending_booking_id = ?')));
+    } finally {
+        loyaltyPaidTickets = 0;
+    }
 });
 
 test('creates a temporary database hold under a screening lock before checkout', async () => {
@@ -762,7 +841,7 @@ test('uncertain ticket checkout creation retains its booking and returns a refer
         authenticateOptional: (_req, _res, next) => next(),
         model: {
             async createPendingBooking(input) {
-                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250 };
+                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250, ticketPrices: input.seatIds.map(() => 1250) };
             },
             async cancelBooking() { cancelled = true; },
         },
@@ -797,7 +876,7 @@ test('database failure after Stripe creates a checkout never releases its seats'
         authenticateOptional: (_req, _res, next) => next(),
         model: {
             async createPendingBooking(input) {
-                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250 };
+                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250, ticketPrices: input.seatIds.map(() => 1250) };
             },
             async cancelBooking() { cancelled = true; },
         },

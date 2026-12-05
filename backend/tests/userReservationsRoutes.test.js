@@ -5,6 +5,7 @@ const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = 'test-secret';
+process.env.SEAT_SELECTION_HOLDS_ENABLED = 'false';
 const dbPath = require.resolve('../config/database');
 require.cache[dbPath] = {
     id: dbPath, filename: dbPath, loaded: true,

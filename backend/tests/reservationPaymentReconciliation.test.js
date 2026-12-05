@@ -7,6 +7,7 @@ let booking;
 let attempt;
 let seats;
 let deadlinePassed;
+let loyalty;
 const connection = {
     async beginTransaction() { calls.push('begin'); },
     async commit() { calls.push('commit'); },
@@ -15,6 +16,7 @@ const connection = {
     async execute(sql, params) {
         calls.push({ sql, params });
         if (sql.startsWith('SELECT status, reserved_seats')) return [[{ ...booking }]];
+        if (sql.startsWith('SELECT paid_tickets AS paidTickets')) return [[{ ...loyalty }]];
         if (sql.startsWith('SELECT id, booking_id AS bookingId')) return [[{ ...attempt }]];
         if (sql.startsWith('SELECT seatNumber, isPaid')) return [seats];
         if (sql.startsWith('UPDATE reservations SET isPaid')) return [{ affectedRows: seats.length }];
@@ -44,6 +46,33 @@ beforeEach(() => {
     attempt = { id: 'attempt', bookingId: 'booking', sessionId: null, amountCents: 2500, currency: 'eur', state: 'creating' };
     seats = [{ seatNumber: 1, isPaid: 0 }, { seatNumber: 2, isPaid: 0 }];
     deadlinePassed = false;
+    loyalty = { paidTickets: 8, pendingBookingId: 'booking' };
+});
+
+test('confirmed reservation payment advances loyalty exactly once', async () => {
+    booking.userId = 7; booking.loyaltyTracked = 1; booking.loyaltyDiscount = 1; booking.loyaltyPerTicket = 1;
+    await applySession('attempt', { ...session, status: 'complete', payment_status: 'paid', payment_intent: 'pi_test' });
+    const update = calls.find((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets'));
+    assert.deepEqual(update.params, [0, 7]);
+    assert.ok(calls.indexOf(update) < calls.indexOf('commit'));
+    calls = []; attempt.state = 'paid'; attempt.sessionId = 'cs_test';
+    booking.status = 'paid'; booking.paymentIntentId = 'pi_test';
+    await applySession('attempt', { ...session, status: 'complete', payment_status: 'paid', payment_intent: 'pi_test' });
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty')), false);
+});
+
+test('expired reservation checkout releases the loyalty hold without earning tickets', async () => {
+    booking.userId = 7; booking.loyaltyTracked = 1; booking.loyaltyDiscount = 0;
+    await applySession('attempt', { ...session, status: 'expired' });
+    assert.ok(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty SET pending_booking_id = NULL')));
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets')), false);
+});
+
+test('an old reservation checkout retains its original settlement rules', async () => {
+    booking.userId = 7; booking.loyaltyTracked = 1; booking.loyaltyDiscount = 0; booking.loyaltyPerTicket = 0;
+    await applySession('attempt', { ...session, status: 'complete', payment_status: 'paid', payment_intent: 'pi_test' });
+    const update = calls.find((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets'));
+    assert.deepEqual(update.params, [9, 7]);
 });
 
 test('records a session without releasing seats when it is open or unresolved', async () => {

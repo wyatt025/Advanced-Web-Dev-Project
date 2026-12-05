@@ -1,7 +1,12 @@
+import { loyaltyRewardCount, ticketPrices } from '../utils/ticketPricing.js'
+
 export default function BuyTickets({
   screening,
   ticketPrice,
+  isNewMovie,
   seatCount,
+  childCount,
+  loyaltyPaidTickets,
   email,
   onEmailChange,
   needsEmail,
@@ -11,9 +16,11 @@ export default function BuyTickets({
   isCheckingOut,
   error,
 }) {
-  const unitPrice = Number(ticketPrice);
-  const totalPrice = unitPrice * seatCount;
-  const validPrice = Number.isFinite(totalPrice) && totalPrice > 0;
+  const rewards = loyaltyPaidTickets === null ? 0 : loyaltyRewardCount(loyaltyPaidTickets, seatCount);
+  const prices = ticketPrices(ticketPrice, isNewMovie,
+    Array.from({ length: seatCount }, (_, index) => index >= seatCount - childCount), rewards);
+  const totalCents = prices ? prices.reduce((sum, price) => sum + price, 0) : null;
+  const validPrice = Number.isSafeInteger(totalCents) && totalCents >= 0;
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   return (
@@ -38,13 +45,17 @@ export default function BuyTickets({
       )}
       <p className="ticket-purchase__total">
         {seatCount > 0 && validPrice
-          ? `Total: ${new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(totalPrice)}`
+          ? `Total: ${new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(totalCents / 100)}`
           : 'Select seats to see the total.'}
       </p>
+      {isNewMovie && <p>Includes the 15% new-movie increase.</p>}
+      {rewards > 0 && <p>Includes a 50% loyalty discount on {rewards} {rewards === 1 ? 'ticket' : 'tickets'}.</p>}
+      <p>The final price is confirmed at checkout.</p>
+      {seatCount > 0 && validPrice && totalCents < 50 && <p>Online payments must be at least €0.50. Please pay at the cinema.</p>}
       <button
         className="ticket-summary__continue"
         type="button"
-        disabled={!screening || seatCount === 0 || !validEmail || !validPrice || isCheckingOut ||
+        disabled={!screening || seatCount === 0 || !validEmail || !validPrice || totalCents < 50 || isCheckingOut ||
           accountLoading || !!accountError}
         onClick={onCheckout}
       >

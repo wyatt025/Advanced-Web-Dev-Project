@@ -12,10 +12,12 @@ import {
   getEmployeeUsers,
   markEmployeeReservationPaid,
   updateEmployeeScreeningSeats,
+  updateEmployeeTicketTypes,
 } from '../api/employeeApi.js'
 import ReservationForm from '../admin/components/ReservationForm.jsx'
 import WheelchairSpaces from '../components/WheelchairSpaces.jsx'
-import { paymentTotal } from '../admin/reservationPayment.js'
+import ReservationTicketTypes from '../components/ReservationTicketTypes.jsx'
+import { paymentLoyaltyRewards, paymentTotal } from '../admin/reservationPayment.js'
 import { formatSeat, regularSeats } from '../utils/screeningAvailability.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { summarizeReservationSeats } from '../utils/reservationDisplay.js'
@@ -264,6 +266,10 @@ export default function EmployeeDashboard({ onSessionChange }) {
           <p>{item.customerName || 'Guest'} · {item.email || 'No email'} · Seats {summarizeReservationSeats(item.seats, item)}</p>
           <p className={`employee-status employee-status--${item.status}`}>{statusLabels[item.status] || item.status}</p>
           {item.advanceReservation && <p>Payment deadline: {formatScreeningDate(item.deadline)}</p>}
+          {item.userId && item.status === 'unpaid' && <p>{paymentLoyaltyRewards(item) > 0
+            ? `50% loyalty discount applies to ${paymentLoyaltyRewards(item)} ticket(s).`
+            : `The next loyalty discount is earned after ${10 - item.loyaltyPaidTickets} more paid ticket(s).`}</p>}
+          {item.loyaltyPendingBookingId && <p>Resolve the customer’s current checkout before recording payment.</p>}
         </div>
       </>
     const hasReceipt = isTicket && item.status === 'paid'
@@ -276,6 +282,13 @@ export default function EmployeeDashboard({ onSessionChange }) {
           {expandedTicket === ticketKey ? 'Hide receipt' : 'View receipt'}
         </span>
       </button> : <div className="employee-card__main">{ticketContent}</div>}
+      {item.kind === 'booking' && item.status === 'unpaid' && <ReservationTicketTypes reservation={item}
+        disabled={reservationLoading}
+        onSave={async (id, childSeatIds) => {
+          await updateEmployeeTicketTypes(id, childSeatIds)
+          setReservations((items) => items.map((booking) => booking.id === id && booking.kind === 'booking'
+            ? { ...booking, childSeatIds } : booking))
+        }} />}
       {hasReceipt && expandedTicket === ticketKey && <section className="employee-ticket-receipt"
         aria-label={`Receipt for ticket ${item.id}`}>
         <p className="employee-ticket-receipt__status">✓ Ticket confirmed</p>

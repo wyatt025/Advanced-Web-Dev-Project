@@ -17,12 +17,15 @@ async function userRequest(path = '', options = {}) {
 }
 
 export const getReservations = (signal) => userRequest('/reservations', { signal })
-export const createReservation = (screeningId, seatIds, selection = null) => userRequest('/reservations', {
+export const createReservation = (screeningId, seatIds, selection = null, childSeatIds = []) => userRequest('/reservations', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', ...selectionHeaders(selection) },
-  body: JSON.stringify({ screeningId, seatIds }),
+  body: JSON.stringify({ screeningId, seatIds, childSeatIds }),
 })
 export const cancelReservation = (id) => userRequest(`/reservations/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const updateReservationTicketTypes = (id, childSeatIds) => userRequest(`/reservations/${encodeURIComponent(id)}/ticket-types`, {
+  method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ childSeatIds }),
+})
 export const getReservationCheckoutAvailability = (signal) => userRequest('/reservation-checkout-availability', { signal })
 export const startReservationCheckout = (id) => userRequest(`/reservations/${encodeURIComponent(id)}/checkout`, { method: 'POST' })
 export const cancelReservationCheckout = (id) => userRequest(`/reservations/${encodeURIComponent(id)}/checkout/cancel`, { method: 'POST' })

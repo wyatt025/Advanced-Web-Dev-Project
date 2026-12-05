@@ -1,7 +1,7 @@
 import './MovieBox.css'
 import { Link } from 'react-router-dom'
 
-function MovieBox({ id, title, genre, rating, posterUrl, comingSoon }) {
+function MovieBox({ id, title, genre, rating, posterUrl, comingSoon, isNewMovie }) {
   return (
     <article className="movie-box">
       <Link
@@ -16,7 +16,10 @@ function MovieBox({ id, title, genre, rating, posterUrl, comingSoon }) {
           {genre && <p>{genre}</p>}
           {rating && <p className="movie-box__rating">Rating: {rating}</p>}
         </div>
-        {comingSoon && <span className="movie-box__coming-soon">Coming Soon</span>}
+        {(comingSoon || isNewMovie) && <div className="movie-box__badges">
+          {comingSoon && <span className="movie-box__coming-soon">Coming Soon</span>}
+          {isNewMovie && <span className="movie-box__new">New Movie</span>}
+        </div>}
       </Link>
     </article>
   )

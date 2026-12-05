@@ -14,6 +14,21 @@ test('extracted admin components render their existing forms and views', async (
   const render = (component, props) => renderToStaticMarkup(React.createElement(component, props))
   const noop = () => {}
 
+  const AdminMovieForm = (await server.ssrLoadModule('/src/admin/AdminMovieForm.jsx')).default
+  const movieForm = render(AdminMovieForm, {
+    movie: { id: 1, title: 'Movie', price: '12.50', is_new_movie: 1 },
+    requestConfirmation: noop, onCancel: noop, onSaved: noop, onDelete: noop,
+  })
+  assert.ok(movieForm.indexOf('New movie') < movieForm.indexOf('Base ticket price'))
+  assert.ok(movieForm.indexOf('Base ticket price') < movieForm.indexOf('Standard ticket price'))
+  assert.ok(movieForm.includes('14.38'))
+
+  const MovieBox = (await server.ssrLoadModule('/src/components/MovieBox.jsx')).default
+  const movieBox = renderToStaticMarkup(React.createElement(MemoryRouter, null,
+    React.createElement(MovieBox, { id: 1, title: 'Movie', comingSoon: true, isNewMovie: true })))
+  assert.ok(movieBox.includes('Coming Soon'))
+  assert.ok(movieBox.includes('New Movie'))
+
   const ScreeningForm = await load('ScreeningForm')
   const screeningForm = render(ScreeningForm, {
     screening: null, movies: [], auditoriums: [], requestConfirmation: noop,

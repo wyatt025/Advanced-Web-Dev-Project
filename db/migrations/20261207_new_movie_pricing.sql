@@ -1,0 +1,4 @@
+USE riocinemadb;
+
+ALTER TABLE movies
+  ADD COLUMN is_new_movie BOOLEAN NOT NULL DEFAULT FALSE;

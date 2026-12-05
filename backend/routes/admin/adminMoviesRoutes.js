@@ -117,6 +117,7 @@ router.put('/:id', async (req, res) => {
             ...current,
             price: current.price == null ? '' : String(current.price),
             coming_soon: Boolean(current.coming_soon),
+            is_new_movie: Boolean(current.is_new_movie),
             released_date: current.released_date instanceof Date
                 ? current.released_date.toISOString().slice(0, 10)
                 : current.released_date,

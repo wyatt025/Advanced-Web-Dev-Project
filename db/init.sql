@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS `movies` (
   `released_date` DATE,
   `runtime_minutes` INT,
   `coming_soon` BOOL NOT NULL DEFAULT FALSE,
+  `is_new_movie` BOOL NOT NULL DEFAULT FALSE,
   `genre` VARCHAR(255),
   `director` VARCHAR(255),
   `writer` TEXT,
@@ -85,6 +86,9 @@ CREATE TABLE IF NOT EXISTS `ticket_bookings` (
   `customer_phone` VARCHAR(50) NULL,
   `advance_reservation` BOOLEAN NOT NULL DEFAULT FALSE,
   `reserved_seats` JSON NULL,
+  `loyalty_tracked` BOOLEAN NOT NULL DEFAULT FALSE,
+  `loyalty_discount` BOOLEAN NOT NULL DEFAULT FALSE,
+  `loyalty_per_ticket` BOOLEAN NOT NULL DEFAULT FALSE,
   `total_amount_cents` INT NULL,
   `status` ENUM('pending_payment','paid','expired','cancelled','unpaid') NOT NULL,
   `hold_expires_at` DATETIME NOT NULL,
@@ -99,6 +103,13 @@ CREATE TABLE IF NOT EXISTS `ticket_bookings` (
     REFERENCES `screenings`(`id`) ON DELETE CASCADE ON UPDATE NO ACTION,
   CONSTRAINT `fk_ticket_booking_user` FOREIGN KEY (`user_id`)
     REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE NO ACTION
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS `customer_loyalty` (
+  `user_id` INT PRIMARY KEY,
+  `paid_tickets` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  `pending_booking_id` CHAR(36) NULL,
+  CONSTRAINT `fk_loyalty_user` FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `reservation_payment_attempts` (
@@ -130,6 +141,7 @@ CREATE TABLE IF NOT EXISTS `reservations` (
   `user_id` INT,
   `screening_id` INT NOT NULL,
   `isPaid` BOOL NOT NULL DEFAULT FALSE,
+  `is_child_ticket` BOOLEAN NOT NULL DEFAULT FALSE,
   `booking_id` CHAR(36) NULL,
   `in_person_amount_cents` INT NULL,
   `in_person_paid_at` DATETIME NULL,
@@ -235,6 +247,7 @@ GRANT SELECT (id, username, email) ON riocinemadb.users TO 'role_registered';
 GRANT SELECT (id, screening_id, user_id, total_amount_cents, status, paid_at)
   ON riocinemadb.ticket_bookings TO 'role_registered';
 GRANT SELECT (booking_id, seatNumber, isPaid) ON riocinemadb.reservations TO 'role_registered';
+GRANT SELECT ON riocinemadb.customer_loyalty TO 'role_registered';
 -- GRANT EXECUTE ON PROCEDURE riocinemadb.sp_get_my_profile        TO 'role_registered';
 -- GRANT EXECUTE ON PROCEDURE riocinemadb.sp_update_my_name    TO 'role_registered';
 -- GRANT EXECUTE ON PROCEDURE riocinemadb.sp_get_my_reservations   TO 'role_registered';
@@ -246,14 +259,15 @@ GRANT 'role_registered' TO 'role_employee';
 GRANT SELECT, INSERT, UPDATE, DELETE ON riocinemadb.reservations TO 'role_employee';
 GRANT SELECT (id, username, name, email, phone, role, created_at) ON riocinemadb.users TO 'role_employee';
 GRANT SELECT (id, screening_id, user_id, email, customer_name, customer_phone,
-  advance_reservation, reserved_seats, total_amount_cents, status, hold_expires_at,
+  advance_reservation, reserved_seats, loyalty_tracked, loyalty_discount, loyalty_per_ticket, stripe_recovery_required, total_amount_cents, status, hold_expires_at,
   created_at, paid_at, in_person_paid_at)
   ON riocinemadb.ticket_bookings TO 'role_employee';
 GRANT INSERT (id, screening_id, user_id, email, customer_name, customer_phone,
-  status, hold_expires_at, advance_reservation, reserved_seats)
+  status, hold_expires_at, advance_reservation, reserved_seats, loyalty_tracked, loyalty_discount, loyalty_per_ticket)
   ON riocinemadb.ticket_bookings TO 'role_employee';
-GRANT UPDATE (status, total_amount_cents, paid_at, in_person_paid_at)
+GRANT UPDATE (status, total_amount_cents, paid_at, in_person_paid_at, loyalty_tracked, loyalty_discount, loyalty_per_ticket)
   ON riocinemadb.ticket_bookings TO 'role_employee';
+GRANT SELECT, INSERT, UPDATE ON riocinemadb.customer_loyalty TO 'role_employee';
 GRANT SELECT, INSERT, DELETE ON riocinemadb.employee_seat_blocks TO 'role_employee';
 
 -- Admin: employee + manage movies/screenings/cinemas/auditoriums
@@ -274,13 +288,14 @@ GRANT UPDATE ON riocinemadb.screenings TO 'role_auth';
 GRANT SELECT (id, username, password, role, email) ON riocinemadb.users TO 'role_auth';
 GRANT INSERT (username, name, password, email, phone, role) ON riocinemadb.users TO 'role_auth';
 GRANT UPDATE (password, phone, email, name) ON riocinemadb.users TO 'role_auth';
-GRANT SELECT (id, auditorium_id, screening_id, seatNumber, isPaid, booking_id)
+GRANT SELECT (id, auditorium_id, screening_id, seatNumber, isPaid, is_child_ticket, booking_id)
   ON riocinemadb.reservations TO 'role_auth';
-GRANT INSERT (seatNumber, auditorium_id, user_id, screening_id, isPaid, booking_id)
+GRANT INSERT (seatNumber, auditorium_id, user_id, screening_id, isPaid, is_child_ticket, booking_id)
   ON riocinemadb.reservations TO 'role_auth';
-GRANT UPDATE (isPaid) ON riocinemadb.reservations TO 'role_auth';
+GRANT UPDATE (isPaid, is_child_ticket) ON riocinemadb.reservations TO 'role_auth';
 GRANT DELETE ON riocinemadb.reservations TO 'role_auth';
 GRANT SELECT, INSERT, UPDATE ON riocinemadb.ticket_bookings TO 'role_auth';
+GRANT SELECT, INSERT, UPDATE ON riocinemadb.customer_loyalty TO 'role_auth';
 GRANT SELECT, INSERT, UPDATE ON riocinemadb.reservation_payment_attempts TO 'role_auth';
 GRANT SELECT, INSERT, UPDATE, DELETE ON riocinemadb.seat_selection_sessions TO 'role_auth';
 GRANT SELECT, INSERT, DELETE ON riocinemadb.seat_selection_holds TO 'role_auth';

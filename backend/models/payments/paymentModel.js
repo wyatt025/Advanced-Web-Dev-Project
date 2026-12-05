@@ -2,6 +2,8 @@ const pools = require('../../config/database');
 const { transaction } = require('../../helpers/database/transaction');
 const { HOLD_GRACE_SECONDS, normalizeSeatIds, priceToCents, validateCustomerSeatCount } = require('../../helpers/payments/paymentSeats');
 const { checkCustomerBookingLimits } = require('../../helpers/payments/customerBookingLimits');
+const { calculateTicketPrices, normalizeChildSeats } = require('../../helpers/payments/ticketPricing');
+const { reserveLoyalty, rewardCount } = require('../../helpers/payments/loyalty');
 const seatSelection = require('./seatSelectionModel');
 
 async function expireUnpaidReservations(connection, bookingId) {
@@ -45,10 +47,13 @@ function formatUtcDateTime(epochSeconds) {
 }
 
 const paymentModel = {
-    createPendingBooking({ id, screeningId, seatIds, userId = null, email, checkoutExpiresAt, selection = null }) {
+    createPendingBooking({ id, screeningId, seatIds, childSeatIds = [], userId = null, email, checkoutExpiresAt, selection = null }) {
         validateCustomerSeatCount(seatIds);
+        const childSeats = new Set(normalizeChildSeats(seatIds, childSeatIds));
         return transaction(pools.auth, 'Payment', async (connection) => {
             if (userId) await checkCustomerBookingLimits(connection, userId, false);
+            const loyaltyPaidTickets = userId ? await reserveLoyalty(connection, userId, id) : 0;
+            const loyaltyDiscountCount = userId ? rewardCount(loyaltyPaidTickets, seatIds.length) : 0;
             const [lockedScreenings] = await connection.execute(
                 `SELECT id FROM screenings
                  WHERE id = ? AND date > UTC_TIMESTAMP() FOR UPDATE`,
@@ -61,7 +66,7 @@ const paymentModel = {
             }
 
             const [screenings] = await connection.execute(
-                `SELECT s.id, s.auditorium_id AS auditoriumId, m.title, m.price,
+                `SELECT s.id, s.auditorium_id AS auditoriumId, m.title, m.price, m.is_new_movie AS isNewMovie,
                         a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount
                  FROM screenings s
                  JOIN movies m ON m.id = s.movie_id
@@ -81,8 +86,23 @@ const paymentModel = {
 
             const screening = screenings[0];
             const seats = normalizeSeatIds(seatIds, screening.seatCapacity, screening.accessibleSeatCount);
-            const amountCents = priceToCents(screening.price);
-            const totalAmountCents = amountCents * seats.length;
+            const { prices, totalCents: totalAmountCents } = calculateTicketPrices({
+                basePriceCents: priceToCents(screening.price),
+                isNewMovie: Boolean(screening.isNewMovie),
+                childTickets: seats.map((seat) => childSeats.has(seat)),
+                loyaltyDiscountCount,
+            });
+            const amountCents = prices[0];
+            if (totalAmountCents < 50) {
+                const error = new Error('Online payments must be at least €0.50. Please pay at the cinema.');
+                error.code = 'MINIMUM_CHECKOUT_AMOUNT';
+                throw error;
+            }
+            if (totalAmountCents > 2147483647) {
+                const error = new Error('The total price is too large to record.');
+                error.code = 'INVALID_PRICE';
+                throw error;
+            }
 
             if (selection) await seatSelection.consume(connection, { ...selection, screeningId, seatIds: seats });
             await expireStaleBookings(connection, screeningId);
@@ -103,17 +123,18 @@ const paymentModel = {
             await connection.execute(
                 `INSERT INTO ticket_bookings
                     (id, screening_id, user_id, email, total_amount_cents, status, hold_expires_at,
-                     stripe_recovery_required, reserved_seats)
-                 VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, TRUE, ?)`,
-                [id, screeningId, userId, email, totalAmountCents, formatUtcDateTime(holdExpiresAt), JSON.stringify(seats)]
+                     stripe_recovery_required, reserved_seats, loyalty_tracked, loyalty_discount, loyalty_per_ticket)
+                 VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, TRUE, ?, ?, ?, TRUE)`,
+                [id, screeningId, userId, email, totalAmountCents, formatUtcDateTime(holdExpiresAt),
+                    JSON.stringify(seats), Boolean(userId), loyaltyDiscountCount > 0]
             );
 
             for (const seatNumber of seats) {
                 await connection.execute(
                     `INSERT INTO reservations
-                        (seatNumber, auditorium_id, user_id, screening_id, isPaid, booking_id)
-                     VALUES (?, ?, ?, ?, FALSE, ?)`,
-                    [seatNumber, screening.auditoriumId, userId, screeningId, id]
+                        (seatNumber, auditorium_id, user_id, screening_id, isPaid, booking_id, is_child_ticket)
+                     VALUES (?, ?, ?, ?, FALSE, ?, ?)`,
+                    [seatNumber, screening.auditoriumId, userId, screeningId, id, childSeats.has(seatNumber)]
                 );
             }
 
@@ -122,6 +143,7 @@ const paymentModel = {
                 title: screening.title,
                 seatIds: seats,
                 amountCents,
+                ticketPrices: prices,
                 totalAmountCents,
             };
         }, `riocinemadb:screening:${screeningId}`).catch((error) => {

@@ -6,10 +6,13 @@ import {
   getReservationCheckoutAvailability,
   startReservationCheckout,
   cancelReservationCheckout,
+  updateReservationTicketTypes,
 } from '../api/reservationApi.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { requiresAgeId } from '../utils/ageRating.js'
 import AgeIdNotice from '../components/AgeIdNotice.jsx'
+import ReservationTicketTypes from '../components/ReservationTicketTypes.jsx'
+import LoyaltyProgress from '../components/LoyaltyProgress.jsx'
 import { formatSeat } from '../utils/screeningAvailability.js'
 import './UserPage.css'
 
@@ -180,6 +183,7 @@ function UserPage() {
             <h2 id="user-email-title">Email</h2>
             <p className="user-page__email">{profile.email || 'No email is linked to this account.'}</p>
           </section>
+          <LoyaltyProgress loyalty={profile.loyalty} />
           <section className="user-panel" aria-labelledby="user-tickets-title">
             <div className="user-panel__heading">
               <h2 id="user-tickets-title">My tickets</h2>
@@ -233,6 +237,13 @@ function UserPage() {
                   <div className="user-ticket__details">
                     <span>Seats: {reservation.seats.map((seat) => formatSeat(seat, reservation)).join(', ')}</span>
                     <span>{reservation.status === 'unpaid' ? 'Unpaid' : reservation.status === 'pending_payment' ? 'Payment in progress' : reservation.status}</span>
+                    {reservation.status === 'unpaid' && <p>The current ticket price is shown at checkout before you pay.</p>}
+                    {reservation.status === 'unpaid' && <ReservationTicketTypes reservation={reservation}
+                      disabled={Boolean(paymentAction || cancelling)}
+                      onSave={async (id, childSeatIds) => {
+                        await updateReservationTicketTypes(id, childSeatIds)
+                        setReservations((items) => items.map((item) => item.id === id ? { ...item, childSeatIds } : item))
+                      }} />}
                     {reservation.status === 'pending_payment' && <p>Your seats remain held while payment is confirmed. Contact the cinema if the outcome cannot be confirmed.</p>}
                     {reservation.status === 'unpaid' && checkoutEnabled && <button type="button" disabled={Boolean(paymentAction || cancelling)}
                       onClick={() => handlePayment(reservation.id)}>

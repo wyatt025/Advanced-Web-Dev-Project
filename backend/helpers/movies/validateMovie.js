@@ -116,6 +116,9 @@ function validateMovie(input) {
     if (input.coming_soon !== undefined && typeof input.coming_soon !== 'boolean') {
     throw new MovieValidationError('Coming soon must be true or false');
     }
+    if (input.is_new_movie !== undefined && typeof input.is_new_movie !== 'boolean') {
+        throw new MovieValidationError('New movie must be true or false');
+    }
         return {
         title: input.title.trim(),
         imdb_id: imdbId,
@@ -128,6 +131,7 @@ function validateMovie(input) {
         actors: optionalText('actors'),
         plot: optionalText('plot'),
         coming_soon: input.coming_soon ?? false,
+        is_new_movie: input.is_new_movie ?? false,
         languages: optionalText('languages', 255),
         poster_url: optionalText('poster_url'),
         rating_imdb: optionalText('rating_imdb', 20),

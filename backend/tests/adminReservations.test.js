@@ -9,9 +9,12 @@ let listRows;
 let paymentRows;
 let paymentSeats;
 let paymentPrice;
+let paymentIsNewMovie;
 let failPaymentUpdate;
 let paymentDeadlineElapsed;
 let creationDeadlineElapsed;
+let loyaltyState;
+let pendingCheckout;
 const connection = {
     async beginTransaction() { calls.push('begin'); },
     async commit() { calls.push('commit'); },
@@ -21,6 +24,8 @@ const connection = {
         calls.push({ sql, params });
         if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
         if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
+        if (sql.startsWith('SELECT paid_tickets AS paidTickets')) return [[{ ...loyaltyState }]];
+        if (sql.startsWith("SELECT id FROM ticket_bookings WHERE user_id")) return [pendingCheckout ? [{ id: 'pending' }] : []];
         if (sql.startsWith('SELECT status, screening_id')) return [paymentRows];
         if (sql.startsWith('SELECT date <= DATE_ADD')) {
             return [[{ deadlinePassed: paymentRows[0]?.deadlinePassed || 0 }]];
@@ -30,8 +35,8 @@ const connection = {
         }
         if (sql.startsWith('SELECT IF(b.advance_reservation')) return [[{ status: bookingStatus }]];
         if (sql.startsWith('SELECT isPaid, screening_id')) return [paymentRows];
-        if (sql.startsWith('SELECT id, isPaid FROM reservations')) return [paymentSeats];
-        if (sql.startsWith('SELECT m.price')) return [[{ price: paymentPrice }]];
+        if (sql.startsWith('SELECT id, isPaid, is_child_ticket')) return [paymentSeats];
+        if (sql.startsWith('SELECT m.price')) return [[{ price: paymentPrice, isNewMovie: paymentIsNewMovie }]];
         if (failPaymentUpdate && sql.startsWith('UPDATE reservations SET isPaid')) throw new Error('update failed');
         if (paymentDeadlineElapsed && sql.startsWith('UPDATE ticket_bookings b JOIN')) return [{ affectedRows: 0 }];
         if (creationDeadlineElapsed && sql.startsWith('INSERT INTO ticket_bookings')) return [{ affectedRows: 0 }];
@@ -52,6 +57,9 @@ beforeEach(() => {
     paymentRows = [{ status: 'unpaid', screeningId: 5 }];
     paymentSeats = [{ id: 1, isPaid: 0 }, { id: 2, isPaid: 0 }];
     paymentPrice = '12.50'; failPaymentUpdate = false; paymentDeadlineElapsed = false; creationDeadlineElapsed = false;
+    paymentIsNewMovie = false;
+    loyaltyState = { paidTickets: 0, pendingBookingId: null };
+    pendingCheckout = false;
 });
 const input = { name: 'Customer', email: 'customer@example.com', phone: null, userId: 2, screeningId: 5, seats: [1, 2] };
 
@@ -100,13 +108,71 @@ test('blocks pending payment and changed statuses before deletion', async () => 
 test('marks an unpaid booking and its seats paid atomically at the current price', async () => {
     assert.deepEqual(await model.markPaid('booking', 'booking-id', 2500), { totalAmountCents: 2500 });
     const bookingUpdate = calls.find((call) => call.sql?.startsWith('UPDATE ticket_bookings b JOIN'));
-    assert.deepEqual(bookingUpdate.params, [2500, 'booking-id']);
+    assert.deepEqual(bookingUpdate.params, [2500, false, false, 'booking-id']);
     assert.ok(bookingUpdate.sql.includes('b.paid_at = UTC_TIMESTAMP()'));
     assert.ok(bookingUpdate.sql.includes('b.in_person_paid_at = UTC_TIMESTAMP()'));
     assert.ok(calls.some((call) => call.sql?.includes('WHERE booking_id = ? ORDER BY id FOR UPDATE')));
     assert.ok(calls.some((call) => call.sql?.startsWith('UPDATE reservations SET isPaid')));
     assert.ok(calls.includes('commit'));
     assert.ok(calls.includes('release'));
+});
+
+test('in-person payment includes the new movie increase and rejects an old total', async () => {
+    paymentIsNewMovie = true;
+    await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { code: 'RESERVATION_CONFLICT' });
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE reservations SET isPaid')), false);
+    calls = [];
+    assert.deepEqual(await model.markPaid('booking', 'booking-id', 2876), { totalAmountCents: 2876 });
+    assert.ok(calls.some((call) => call.sql?.startsWith('UPDATE ticket_bookings b JOIN') && call.params[0] === 2876));
+});
+
+test('staff creation and payment save and use child tickets', async () => {
+    await model.create({ ...input, childSeatIds: [2] });
+    const inserts = calls.filter((call) => call.sql?.startsWith('INSERT INTO reservations'));
+    assert.deepEqual(inserts.map((call) => [call.params[0], call.params[5]]), [[1, false], [2, true]]);
+    calls = [];
+    paymentIsNewMovie = true;
+    paymentSeats[1].isChildTicket = 1;
+    assert.deepEqual(await model.markPaid('booking', 'booking-id', 2157), { totalAmountCents: 2157 });
+    calls = [];
+    await assert.rejects(model.markPaid('booking', 'booking-id', 2876), { code: 'RESERVATION_CONFLICT' });
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE reservations SET isPaid')), false);
+});
+
+test('staff payment discounts one ticket and carries progress atomically', async () => {
+    paymentRows = [{ status: 'unpaid', screeningId: 5, userId: 7 }];
+    loyaltyState.paidTickets = 9;
+    paymentIsNewMovie = true;
+    paymentSeats[1].isChildTicket = 1;
+    assert.deepEqual(await model.markPaid('booking', 'booking-id', 1438), { totalAmountCents: 1438 });
+    const loyaltyUpdate = calls.find((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets'));
+    assert.deepEqual(loyaltyUpdate.params, [1, 7]);
+    const bookingUpdate = calls.find((call) => call.sql?.startsWith('UPDATE ticket_bookings b JOIN'));
+    assert.deepEqual(bookingUpdate.params, [1438, true, true, 'booking-id']);
+    assert.ok(calls.indexOf(loyaltyUpdate) < calls.indexOf('commit'));
+});
+
+test('staff payment applies multiple rewards in a large registered booking', async () => {
+    paymentRows = [{ status: 'unpaid', screeningId: 5, userId: 7 }];
+    loyaltyState.paidTickets = 9;
+    paymentPrice = '10.00';
+    paymentSeats = Array.from({ length: 24 }, (_, index) => ({ id: index + 1, isPaid: 0 }));
+    assert.deepEqual(await model.markPaid('booking', 'booking-id', 22500), { totalAmountCents: 22500 });
+    const loyaltyUpdate = calls.find((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets'));
+    assert.deepEqual(loyaltyUpdate.params, [3, 7]);
+    assert.ok(calls.indexOf(loyaltyUpdate) < calls.indexOf('commit'));
+});
+
+test('staff cannot change loyalty while any registered customer checkout is pending', async () => {
+    paymentRows = [{ status: 'unpaid', screeningId: 5, userId: 7 }];
+    for (const mode of ['held', 'legacy']) {
+        calls = [];
+        loyaltyState.pendingBookingId = mode === 'held' ? 'pending' : null;
+        pendingCheckout = mode === 'legacy';
+        await assert.rejects(model.markPaid('booking', 'booking-id', 2500), { code: 'RESERVATION_CONFLICT' });
+        assert.ok(calls.includes('rollback'));
+        assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets')), false);
+    }
 });
 
 test('advance reservations require a two-hour lead and save seat history', async () => {
@@ -139,7 +205,7 @@ test('preserves the original seats when an expired reservation releases its seat
     listRows = [{ id: 'expired', kind: 'booking', status: 'expired', advanceReservation: 1,
         reservedSeats: '[1,2]', seatNumber: null }];
     assert.deepEqual(await model.list(), [
-        { id: 'expired', kind: 'booking', status: 'expired', advanceReservation: 1, seats: [1, 2] },
+        { id: 'expired', kind: 'booking', status: 'expired', advanceReservation: 1, seats: [1, 2], childSeatIds: [] },
     ]);
 });
 
@@ -206,9 +272,9 @@ test('groups seats by booking while preserving standalone reservations', async (
         { id: 'expired', kind: 'booking', status: 'expired', seatNumber: null },
     ];
     assert.deepEqual(await model.list(), [
-        { id: 'abc', kind: 'booking', status: 'paid', seats: [1, 2] },
-        { id: '4', kind: 'seat', status: 'unpaid', seats: [5] },
-        { id: 'expired', kind: 'booking', status: 'expired', seats: [] },
+        { id: 'abc', kind: 'booking', status: 'paid', seats: [1, 2], childSeatIds: [] },
+        { id: '4', kind: 'seat', status: 'unpaid', seats: [5], childSeatIds: [] },
+        { id: 'expired', kind: 'booking', status: 'expired', seats: [], childSeatIds: [] },
     ]);
     assert.ok(calls[0].sql.includes('COALESCE(b.customer_name, u.username) AS customerName'));
     assert.ok(calls[0].sql.includes('u.username, u.phone'));
