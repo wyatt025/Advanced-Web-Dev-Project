@@ -1,4 +1,5 @@
 const pools = require('../../config/database');
+const { progress } = require('../../helpers/payments/loyalty');
 
 async function getRegisteredProfile(userId) {
     const [rows] = await pools.registered.execute(
@@ -6,6 +7,10 @@ async function getRegisteredProfile(userId) {
         [userId]
     );
     if (!rows[0]) return null;
+    const [loyaltyRows] = await pools.registered.execute(
+        'SELECT paid_tickets AS paidTickets FROM customer_loyalty WHERE user_id = ?', [userId]
+    );
+    const loyalty = progress(loyaltyRows.length ? loyaltyRows[0].paidTickets : 0);
 
     const [ticketRows] = await pools.registered.execute(
         `SELECT b.id, b.total_amount_cents AS totalAmountCents,
@@ -46,7 +51,7 @@ async function getRegisteredProfile(userId) {
         }
         if (ticketRow.seatNumber !== null) ticket.seatIds.push(ticketRow.seatNumber);
     }
-    return { ...rows[0], tickets: [...ticketsById.values()] };
+    return { ...rows[0], loyalty, tickets: [...ticketsById.values()] };
 }
 
 module.exports = { getRegisteredProfile };

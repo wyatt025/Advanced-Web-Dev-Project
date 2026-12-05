@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
-  getAdminReservations, deleteAdminReservation, markAdminReservationPaid,
+  getAdminReservations, deleteAdminReservation, markAdminReservationPaid, updateAdminTicketTypes,
 } from '../api/adminApi.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { formatSeat } from '../utils/screeningAvailability.js'
 import ReservationForm from './components/ReservationForm.jsx'
+import ReservationTicketTypes from '../components/ReservationTicketTypes.jsx'
 import { summarizeReservationSeats } from '../utils/reservationDisplay.js'
-import { paymentTotal } from './reservationPayment.js'
+import { paymentLoyaltyRewards, paymentTotal } from './reservationPayment.js'
 import '../pages/TicketPage.css'
 
 const statusLabels = {
@@ -138,7 +139,17 @@ export default function AdminReservations({ requestConfirmation, purchases = fal
       <p><strong>Movie:</strong> {selected.title}</p>
       <p><strong>Screening:</strong> {formatScreeningDate(selected.screeningDate)} — {selected.auditorium}, {selected.cinema}</p>
       <p><strong>Seats:</strong> {selected.seats.map((seat) => formatSeat(seat, selected)).join(', ') || 'None'}</p>
+      {selected.status === 'unpaid' && selected.kind === 'booking' && <ReservationTicketTypes key={selected.id} reservation={selected}
+        onSave={async (id, childSeatIds) => {
+          await updateAdminTicketTypes(id, childSeatIds)
+          setSelected((item) => ({ ...item, childSeatIds }))
+          setBookings((items) => items.map((item) => item.id === id && item.kind === 'booking' ? { ...item, childSeatIds } : item))
+        }} />}
       <p><strong>Status:</strong> {displayStatus(selected)}</p>
+      {selected.userId && selected.status === 'unpaid' && <p>{paymentLoyaltyRewards(selected) > 0
+        ? `50% loyalty discount applies to ${paymentLoyaltyRewards(selected)} ticket(s).`
+        : `The next loyalty discount is earned after ${10 - selected.loyaltyPaidTickets} more paid ticket(s).`}</p>}
+      {selected.loyaltyPendingBookingId && <p role="alert">Resolve the customer’s current checkout before recording payment.</p>}
       {selected.advanceReservation && <p><strong>Payment deadline:</strong> {formatScreeningDate(selected.deadline)}</p>}
       {selected.status === 'unpaid' && <p><strong>Current total:</strong> {paymentTotal(selected) === null ? 'Unavailable' : `€${(paymentTotal(selected) / 100).toFixed(2)}`}</p>}
     </section>}

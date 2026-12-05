@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const calls = [];
 let booking;
 let seats;
+let loyalty;
 const connection = {
     async beginTransaction() { calls.push('begin'); },
     async commit() { calls.push('commit'); },
@@ -12,6 +13,7 @@ const connection = {
     async execute(sql, params) {
         calls.push({ sql, params });
         if (sql.includes('SELECT id, status, reserved_seats')) return [booking ? [booking] : []];
+        if (sql.startsWith('SELECT paid_tickets AS paidTickets')) return [[{ ...loyalty }]];
         if (sql.startsWith('SELECT seatNumber, isPaid')) return [seats];
         if (sql.startsWith('UPDATE reservations')) return [{ affectedRows: seats.length }];
         return [{ affectedRows: 1 }];
@@ -38,6 +40,39 @@ beforeEach(() => {
     calls.length = 0;
     booking = { id: 'booking', status: 'pending_payment', reservedSeats: '[1,2]', amountCents: 2500, sessionId: null };
     seats = [{ seatNumber: 1, isPaid: 0 }, { seatNumber: 2, isPaid: 0 }];
+    loyalty = { paidTickets: 9, pendingBookingId: 'booking' };
+});
+
+test('confirmed payment carries loyalty forward atomically and duplicate paid events do not repeat it', async () => {
+    booking.userId = 7; booking.loyaltyTracked = 1; booking.loyaltyDiscount = 1; booking.loyaltyPerTicket = 1;
+    await model.applySession('booking', session({
+        status: 'complete', payment_status: 'paid', payment_intent: 'pi_test',
+    }));
+    const loyaltyUpdate = calls.find((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets'));
+    assert.deepEqual(loyaltyUpdate.params, [1, 7]);
+    assert.ok(calls.indexOf(loyaltyUpdate) < calls.indexOf('commit'));
+    calls.length = 0;
+    booking.status = 'paid'; booking.paymentIntentId = 'pi_test'; booking.sessionId = 'cs_test';
+    await model.applySession('booking', session({
+        status: 'complete', payment_status: 'paid', payment_intent: 'pi_test',
+    }));
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty')), false);
+});
+
+test('expired checkout releases the reward without changing the paid count', async () => {
+    booking.userId = 7; booking.loyaltyTracked = 1; booking.loyaltyDiscount = 1;
+    await model.applySession('booking', session({ status: 'expired' }));
+    assert.ok(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty SET pending_booking_id = NULL')));
+    assert.equal(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets')), false);
+});
+
+test('an old whole-order checkout retains its original settlement rules', async () => {
+    booking.userId = 7; booking.loyaltyTracked = 1; booking.loyaltyDiscount = 1; booking.loyaltyPerTicket = 0;
+    await model.applySession('booking', session({
+        status: 'complete', payment_status: 'paid', payment_intent: 'pi_test',
+    }));
+    const update = calls.find((call) => call.sql?.startsWith('UPDATE customer_loyalty SET paid_tickets'));
+    assert.deepEqual(update.params, [0, 7]);
 });
 
 test('open and uncertain sessions stay held, including after the local deadline', async () => {

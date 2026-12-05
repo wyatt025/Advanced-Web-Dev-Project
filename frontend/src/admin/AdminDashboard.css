@@ -543,8 +543,8 @@ padding: 0;
 
 .admin-pricing {
   display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 14px;
 }
 

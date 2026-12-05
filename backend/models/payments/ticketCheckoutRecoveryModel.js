@@ -1,5 +1,6 @@
 const pools = require('../../config/database');
 const { transaction } = require('../../helpers/database/transaction');
+const { settleLoyalty, releaseLoyalty } = require('../../helpers/payments/loyalty');
 
 function reconciliationError(message) {
     const error = new Error(message);
@@ -48,6 +49,8 @@ async function applySession(id, session) {
     return transaction(pools.auth, 'Ticket checkout reconciliation', async (connection) => {
         const [rows] = await connection.execute(
             `SELECT id, status, reserved_seats AS reservedSeats, total_amount_cents AS amountCents,
+                    user_id AS userId, loyalty_tracked AS loyaltyTracked, loyalty_discount AS loyaltyDiscount,
+                    loyalty_per_ticket AS loyaltyPerTicket,
                     stripe_checkout_session_id AS sessionId, stripe_payment_intent_id AS paymentIntentId
              FROM ticket_bookings WHERE id = ? AND advance_reservation = FALSE
                AND stripe_recovery_required = TRUE FOR UPDATE`, [id]
@@ -79,6 +82,13 @@ async function applySession(id, session) {
             [session.id, id, 'pending_payment']
         );
         if (decision.outcome === 'paid') {
+            if (booking.loyaltyTracked && booking.userId) {
+                await settleLoyalty(connection, {
+                    userId: booking.userId, bookingId: id,
+                    discountApplied: Boolean(booking.loyaltyDiscount), seatCount: seats.length, reserved: true,
+                    perTicket: Boolean(booking.loyaltyPerTicket),
+                });
+            }
             const [updatedSeats] = await connection.execute(
                 'UPDATE reservations SET isPaid = TRUE WHERE booking_id = ? AND isPaid = FALSE', [id]
             );
@@ -89,6 +99,9 @@ async function applySession(id, session) {
             );
             if (updated.affectedRows !== 1) throw reconciliationError('Could not confirm the paid booking.');
         } else if (decision.outcome === 'expired') {
+            if (booking.loyaltyTracked && booking.userId) {
+                await releaseLoyalty(connection, booking.userId, id);
+            }
             const [updated] = await connection.execute(
                 `UPDATE ticket_bookings SET status = 'expired' WHERE id = ? AND status = 'pending_payment'`, [id]
             );

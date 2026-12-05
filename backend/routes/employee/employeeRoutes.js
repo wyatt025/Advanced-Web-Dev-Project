@@ -13,8 +13,8 @@ function validReservationId(kind, id) {
 }
 
 function handleError(res, error) {
-    if (error.code === 'RESERVATION_CONFLICT') return res.status(409).json({ error: error.message });
-    if (error.code === 'INVALID_SEATS') return res.status(400).json({ error: error.message });
+    if (error.code === 'RESERVATION_CONFLICT' || error.code === 'LOYALTY_CONFLICT') return res.status(409).json({ error: error.message });
+    if (error.code === 'INVALID_SEATS' || error.code === 'INVALID_TICKET_PRICING') return res.status(400).json({ error: error.message });
     console.error('Employee operation failed:', error.code || 'UNKNOWN_ERROR');
     return res.status(500).json({ error: 'Could not complete the employee operation.' });
 }
@@ -28,7 +28,7 @@ employeeRouter.get('/reservations', async (_req, res) => {
 });
 
 employeeRouter.post('/reservations', async (req, res) => {
-    const { name, email, phone, userId, screeningId, seats, advanceReservation = false } = req.body || {};
+    const { name, email, phone, userId, screeningId, seats, childSeatIds, advanceReservation = false } = req.body || {};
     const normalizedEmail = emailAddress(email);
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 255 || !normalizedEmail ||
         (phone != null && (typeof phone !== 'string' || phone.trim().length > 50)) ||
@@ -42,7 +42,7 @@ employeeRouter.post('/reservations', async (req, res) => {
     try {
         const result = await employeeModel.createReservation({
             name: name.trim(), email: normalizedEmail, phone: phone?.trim() || null,
-            userId: userId || null, screeningId, seats, advanceReservation,
+            userId: userId || null, screeningId, seats, childSeatIds, advanceReservation,
         });
         return res.status(201).json(result);
     } catch (error) { return handleError(res, error); }
@@ -142,12 +142,19 @@ employeeRouter.delete('/screenings/:screeningId/seats/:seatNumber', async (req, 
 employeeRouter.patch('/reservations/:kind/:id/paid', async (req, res) => {
     const { kind, id } = req.params;
     const amount = req.body?.expectedAmountCents;
-    if (!validReservationId(kind, id) || !Number.isSafeInteger(amount) || amount < 1 || amount > 2147483647) {
+    if (!validReservationId(kind, id) || !Number.isSafeInteger(amount) || amount < 0 || amount > 2147483647) {
         return res.status(400).json({ error: 'Invalid reservation or payment amount.' });
     }
     try {
         const result = await employeeModel.markPaid(kind, id, amount);
         return result ? res.json(result) : res.status(404).json({ error: 'Reservation not found.' });
+    } catch (error) { return handleError(res, error); }
+});
+employeeRouter.patch('/reservations/booking/:id/ticket-types', async (req, res) => {
+    if (!validReservationId('booking', req.params.id)) return res.status(400).json({ error: 'Invalid reservation.' });
+    try {
+        return await employeeModel.updateTicketTypes(req.params.id, req.body?.childSeatIds)
+            ? res.json({ updated: true }) : res.status(404).json({ error: 'Reservation not found.' });
     } catch (error) { return handleError(res, error); }
 });
 

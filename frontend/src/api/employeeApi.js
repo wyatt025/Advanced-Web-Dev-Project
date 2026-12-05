@@ -37,6 +37,10 @@ export const markEmployeeReservationPaid = (booking, expectedAmountCents) => emp
   `/reservations/${booking.kind}/${encodeURIComponent(booking.id)}/paid`,
   { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedAmountCents }) },
 )
+export const updateEmployeeTicketTypes = (id, childSeatIds) => employeeRequest(
+  `/reservations/booking/${encodeURIComponent(id)}/ticket-types`,
+  { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ childSeatIds }) },
+)
 export const cancelEmployeeReservation = (booking) => employeeRequest(
   `/reservations/${booking.kind}/${encodeURIComponent(booking.id)}`,
   { method: 'DELETE' },

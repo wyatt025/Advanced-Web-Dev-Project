@@ -146,6 +146,9 @@ export const deleteAdminReservation = (booking) => reservationRequest(`/${bookin
 export const markAdminReservationPaid = (booking, expectedAmountCents) => reservationRequest(`/${booking.kind}/${encodeURIComponent(booking.id)}/paid`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedAmountCents }),
 });
+export const updateAdminTicketTypes = (id, childSeatIds) => reservationRequest(`/booking/${encodeURIComponent(id)}/ticket-types`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ childSeatIds }),
+});
 
 async function userRequest(path = '', options = {}) {
     const response = await fetch(`/api/admin/users${path}`, { cache: 'no-store', ...options });

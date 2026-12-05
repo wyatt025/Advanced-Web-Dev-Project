@@ -79,6 +79,16 @@ test('creates an owned advance reservation under a screening lock', async () => 
     assert.ok(calls.includes('commit'));
 });
 
+test('saves child types by seat and rejects unselected child seats', async () => {
+    await model.create({ id: 7, email: 'user@example.com' }, 8, [2, 1], null, [2]);
+    const inserts = calls.filter((call) => call.sql?.startsWith('INSERT INTO reservations'));
+    assert.deepEqual(inserts.map((call) => [call.params[0], call.params[5]]), [[1, false], [2, true]]);
+    calls = [];
+    await assert.rejects(model.create({ id: 7, email: 'user@example.com' }, 8, [1, 2], null, [3]),
+        { code: 'INVALID_TICKET_PRICING' });
+    assert.equal(calls.length, 0);
+});
+
 test('rolls back occupied seats and a deadline crossed during creation', async () => {
     taken = true;
     await assert.rejects(model.create({ id: 7, email: 'user@example.com' }, 8, [1]), { code: 'RESERVATION_CONFLICT' });
@@ -105,7 +115,7 @@ test('transfers held seats to a reservation in the same transaction', async () =
 
 test('lists only the authenticated user and preserves expired seats', async () => {
     rows = [{ id: 'id', status: 'expired', seats: '[1,2]' }];
-    assert.deepEqual(await model.list(7), [{ id: 'id', status: 'expired', seats: [1, 2] }]);
+    assert.deepEqual(await model.list(7), [{ id: 'id', status: 'expired', seats: [1, 2], childSeatIds: [] }]);
     assert.deepEqual(calls[0].params, [7]);
     assert.ok(calls[0].sql.includes('b.user_id = ? AND b.advance_reservation = TRUE'));
 });

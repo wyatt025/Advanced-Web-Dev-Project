@@ -12,6 +12,7 @@ const publicMoviesQuery = `
         m.director,
         m.runtime_minutes AS runtimeMinutes,
         m.coming_soon AS comingSoon,
+        m.is_new_movie AS isNewMovie,
         m.price,
         s.id AS screeningId,
         DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s.000Z') AS screeningDate,
@@ -58,6 +59,7 @@ function groupPublicMovieRows(rows) {
                 director: row.director,
                 runtimeMinutes: row.runtimeMinutes,
                 comingSoon: Boolean(row.comingSoon),
+                isNewMovie: Boolean(row.isNewMovie),
                 price: row.price,
                 screenings: [],
             };

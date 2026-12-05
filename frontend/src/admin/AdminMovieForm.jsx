@@ -7,6 +7,7 @@ import {
   getOpenAuditoriums,
 } from '../api/adminApi'
 import './AdminDashboard.css'
+import { standardTicketCents } from '../utils/ticketPricing.js'
 
 const emptyMovie = {
   imdb_id: '',
@@ -30,6 +31,7 @@ const emptyMovie = {
 function AdminMovieForm({ movie, onSaved, onCancel, onDelete, requestConfirmation }) {
   const isEditing = Boolean(movie)
   const [ticketPrice, setTicketPrice] = useState(movie?.price == null ? '' : String(movie.price))
+  const [isNewMovie, setIsNewMovie] = useState(Boolean(movie?.is_new_movie))
   const [searchTitle, setSearchTitle] = useState('')
   const [searchResults, setSearchResults] = useState([])
   const [selectedMovie, setSelectedMovie] = useState(
@@ -213,6 +215,7 @@ function AdminMovieForm({ movie, onSaved, onCancel, onDelete, requestConfirmatio
           const data = {
             ...movieForm,
             price: ticketPrice,
+            is_new_movie: isNewMovie,
             coming_soon: comingSoon,
             screenings: comingSoon ? [] : screenings.map((screening) => ({
               auditoriumId: Number(screening.auditoriumId),
@@ -593,7 +596,16 @@ function AdminMovieForm({ movie, onSaved, onCancel, onDelete, requestConfirmatio
           </div>
           <div className="admin-pricing">
             <label className="admin-field admin-pricing__field">
-              Standard ticket
+              New movie
+              <select value={isNewMovie ? 'yes' : 'no'}
+                onChange={(event) => setIsNewMovie(event.target.value === 'yes')}
+                disabled={isAdding}>
+                <option value="no">No</option>
+                <option value="yes">Yes (+15%)</option>
+              </select>
+            </label>
+            <label className="admin-field admin-pricing__field">
+              Base ticket price
               <span className="admin-field__unit admin-field__unit--currency">
                 <span>€</span>
                 <input
@@ -608,6 +620,11 @@ function AdminMovieForm({ movie, onSaved, onCancel, onDelete, requestConfirmatio
                   aria-describedby={!ticketPrice || Number(ticketPrice) <= 0 ? 'price-warning' : undefined}
                 />
               </span>
+            </label>
+            <label className="admin-field admin-pricing__field">
+              Standard ticket price {isNewMovie ? '(including 15% increase)' : ''}
+              <input type="text" readOnly value={standardTicketCents(ticketPrice, isNewMovie) === null
+                ? '' : `€${(standardTicketCents(ticketPrice, isNewMovie) / 100).toFixed(2)}`} />
             </label>
             {(!ticketPrice || Number(ticketPrice) <= 0) && (
               <p className="admin-price-warning" id="price-warning" role="note">

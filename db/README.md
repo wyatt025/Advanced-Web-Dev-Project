@@ -11,6 +11,39 @@ Authentication user: password lookup, corfirming users' data, payment confirmati
 
 # Ticket checkout deployment
 
+For the new-movie price setting, apply
+`migrations/20261207_new_movie_pricing.sql` after the ticket checkout recovery
+migration and before deploying this backend. Existing movies default to not
+new. The admin-controlled setting adds 15% to the base ticket price, rounded
+to the nearest cent per ticket. Coming-soon status remains separate.
+
+Apply `migrations/20261208_child_ticket_classification.sql` after the
+new-movie pricing migration and before deploying the child-ticket update.
+Existing seats default to adult; customers or staff can update ticket types
+on unpaid bookings before payment. Child tickets are for ages 12 or under;
+the cinema may check age. Their price is 50% of the current base price after
+the new-movie increase, rounded once per ticket. Online checkout, reservation
+checkout, and in-person payments use the stored ticket types.
+
+Apply `migrations/20261209_customer_loyalty.sql` after the child-ticket
+migration and before deploying loyalty pricing. All existing accounts start at
+zero; historical purchases and attempts started before this deployment do not
+count. Apply `migrations/20261210_loyalty_per_ticket.sql` after that migration
+and before deploying the per-ticket pricing update. Each tenth ticket earns a
+50% discount, including when a purchase crosses the threshold; subsequent
+tickets count towards the next reward. For each reward, the discount is applied
+to one of the highest-priced tickets in the purchase. It stacks with the child
+discount after any new-movie increase. Pending attempts created under the old
+whole-order rule retain their original price and progress semantics when they
+settle. Do not run old and new backend versions concurrently during deployment.
+The account page shows how many paid tickets remain, including the discounted
+ticket itself; the loyalty API's `ticketsRemaining` uses the same convention.
+Pending online checkouts hold the
+customer's loyalty state until Stripe confirms payment or expiry; staff must
+resolve an uncertain checkout before recording another payment. Each ticket's
+final price is rounded to the nearest cent. Online payments must total at least
+€0.50; lower totals must be recorded at the cinema.
+
 New databases receive the ticket-booking tables and grants from `init.sql`.
 For an existing CSC Rahti database, apply
 `migrations/20261118_add_checkout_reservations.sql` once using a database

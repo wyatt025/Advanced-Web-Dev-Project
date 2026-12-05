@@ -11,6 +11,9 @@ let savedSeats;
 let updateCount;
 let insertFails;
 let screeningMatches;
+let isNewMovie;
+let loyaltyPaidTickets;
+let loyaltyPendingBooking;
 const connection = {
     async beginTransaction() { calls.push('begin'); },
     async commit() { calls.push('commit'); },
@@ -21,11 +24,14 @@ const connection = {
         if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
         if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
         if (sql.startsWith('SELECT id FROM users')) return [[{ id: 7 }]];
+        if (sql.startsWith('SELECT paid_tickets AS paidTickets')) return [[{
+            paidTickets: loyaltyPaidTickets, pendingBookingId: loyaltyPendingBooking,
+        }]];
         if (sql.startsWith('SELECT id FROM ticket_bookings')) return [activeCheckout ? [{ id: 'existing' }] : []];
         if (sql.startsWith('SELECT id, movie_id AS movieId')) {
             return [beforeDeadline ? [{ id: 8, movieId: 3 }] : []];
         }
-        if (sql.startsWith('SELECT id, title, price')) return [[{ id: 3, title: 'Movie', price: '12.50' }]];
+        if (sql.startsWith('SELECT id, title, price')) return [[{ id: 3, title: 'Movie', price: '12.50', isNewMovie }]];
         if (sql.startsWith('SELECT status, reserved_seats')) return [[{ status: bookingStatus, reservedSeats: savedSeats }]];
         if (sql.startsWith('SELECT seatNumber, isPaid')) return [seats];
         if (sql.startsWith('UPDATE ticket_bookings')) return [{ affectedRows: updateCount }];
@@ -58,6 +64,9 @@ beforeEach(() => {
     updateCount = 1;
     insertFails = false;
     screeningMatches = [{ screeningId: 8, movieId: 3 }];
+    isNewMovie = false;
+    loyaltyPaidTickets = 0;
+    loyaltyPendingBooking = null;
 });
 
 test('claims an owned reservation and persists frozen Stripe request before commit', async () => {
@@ -81,6 +90,40 @@ test('claims an owned reservation and persists frozen Stripe request before comm
     assert.deepEqual(JSON.parse(insert.params[2]), result.request);
     assert.equal(insert.params[3], 2500);
     assert.ok(calls.indexOf(insert) < calls.indexOf('commit'));
+});
+
+test('reservation checkout freezes the current new movie price in Stripe and the attempt', async () => {
+    isNewMovie = true;
+    const result = await claim(input());
+    assert.equal(result.totalAmountCents, 2876);
+    assert.equal(result.request.line_items[0].price_data.unit_amount, 1438);
+    const insert = calls.find((call) => call.sql?.startsWith('INSERT INTO reservation_payment_attempts'));
+    assert.equal(insert.params[3], 2876);
+});
+
+test('reservation checkout uses saved child types and current movie price for mixed seats', async () => {
+    isNewMovie = true;
+    seats[1].isChildTicket = 1;
+    const result = await claim(input());
+    assert.equal(result.totalAmountCents, 2157);
+    assert.deepEqual(result.request.line_items.map((item) => [item.price_data.unit_amount, item.quantity]),
+        [[1438, 1], [719, 1]]);
+    const insert = calls.find((call) => call.sql?.startsWith('INSERT INTO reservation_payment_attempts'));
+    assert.equal(insert.params[3], 2157);
+    assert.deepEqual(JSON.parse(insert.params[2]), result.request);
+});
+
+test('reservation checkout applies one reward when the order crosses the threshold', async () => {
+    loyaltyPaidTickets = 8;
+    isNewMovie = true;
+    seats[1].isChildTicket = 1;
+    const result = await claim(input());
+    assert.equal(result.totalAmountCents, 1438);
+    assert.deepEqual(result.request.line_items.map((item) => [item.price_data.unit_amount, item.quantity]),
+        [[719, 2]]);
+    const update = calls.find((call) => call.sql?.startsWith('UPDATE ticket_bookings'));
+    assert.deepEqual(update.params, [1438, true, 'booking-id', 7]);
+    assert.ok(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty SET pending_booking_id = ?')));
 });
 
 test('rejects concurrent checkout, already claimed reservations and a passed deadline', async () => {

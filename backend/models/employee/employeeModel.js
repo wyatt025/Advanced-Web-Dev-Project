@@ -48,6 +48,9 @@ const employeeModel = {
     markPaid(kind, id, expectedAmountCents) {
         return reservationModel.markPaid(kind, id, expectedAmountCents, pools.employee);
     },
+    updateTicketTypes(id, childSeatIds) {
+        return reservationModel.updateTicketTypes(id, childSeatIds, pools.employee);
+    },
     async searchTickets(query) {
         const tickets = await this.listTickets();
         const needle = query.toLocaleLowerCase();

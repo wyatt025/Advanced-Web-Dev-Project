@@ -2,6 +2,12 @@ import { selectionHeaders } from './seatSelectionApi.js';
 
 const API_URL = import.meta.env?.VITE_API_URL || '';
 
+export async function getLoyaltyProgress(signal) {
+  const res = await fetch(API_URL + '/api/loyalty', { credentials: 'same-origin', cache: 'no-store', signal });
+  if (!res.ok) throw new Error('Could not load loyalty progress.');
+  return res.json();
+}
+
 export async function startCheckout(payload, selection = null) {
   const res = await fetch(API_URL + '/api/checkout-sessions', {
     method: 'POST',

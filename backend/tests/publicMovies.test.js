@@ -20,6 +20,7 @@ require.cache[dbPath] = {
         },
         registered: {
             execute: async (sql, params) => {
+                if (sql.includes('FROM customer_loyalty')) return [[]];
                 if (sql.includes('FROM ticket_bookings')) {
                     ticketQuery = { sql, params };
                     return [[]];
@@ -37,7 +38,7 @@ const registeredUserModel = require('../models/user/registeredUserModel');
 test('groups screenings by movie and includes only public taken-seat data', async () => {
     const movie = {
         id: 3, title: 'Movie', genre: 'Action', rating: 'PG',
-        comingSoon: 0, screeningId: 10, screeningDate: '2027-01-15T16:30:00.000Z',
+        comingSoon: 0, isNewMovie: 1, screeningId: 10, screeningDate: '2027-01-15T16:30:00.000Z',
         cinemaId: 1, cinema: 'Oulu', auditoriumId: 2, auditorium: 'Theater 1',
         seatCapacity: 110, accessibleSeatCount: 10,
     };
@@ -54,6 +55,8 @@ test('groups screenings by movie and includes only public taken-seat data', asyn
     assert.deepEqual(movies[0].screenings[0].takenSeats, [1, 2]);
     assert.deepEqual(movies[0].screenings[1].takenSeats, []);
     assert.equal(movies[1].comingSoon, true);
+    assert.equal(movies[0].isNewMovie, true);
+    assert.match(lastQuery.sql, /m\.is_new_movie AS isNewMovie/);
     assert.deepEqual(movies[1].screenings, []);
     assert.match(lastQuery.sql, /v_taken_seats/);
     assert.doesNotMatch(lastQuery.sql, /user_id|isPaid/);
@@ -69,6 +72,7 @@ test('loads only the authenticated customer profile through the registered pool'
 
     assert.deepEqual(await registeredUserModel.getRegisteredProfile(8), {
         ...profileRows[0],
+        loyalty: { paidTickets: 0, ticketsRemaining: 10, discountAvailable: false },
         tickets: [],
     });
     assert.equal(profileQuery.sql, 'SELECT id, username, email FROM users WHERE id = ?');

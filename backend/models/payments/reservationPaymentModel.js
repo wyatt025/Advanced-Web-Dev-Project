@@ -3,8 +3,10 @@ const pools = require('../../config/database');
 const { transaction } = require('../../helpers/database/transaction');
 const { checkCustomerBookingLimits } = require('../../helpers/payments/customerBookingLimits');
 const { priceToCents, validateCustomerSeatCount } = require('../../helpers/payments/paymentSeats');
+const { calculateTicketPrices, ticketLineItems } = require('../../helpers/payments/ticketPricing');
 const { emailAddress } = require('../../helpers/validation/emailAddress');
 const { classifyReservationSession } = require('../../helpers/payments/reservationStripeSession');
+const { reserveLoyalty, rewardCount, settleLoyalty, releaseLoyalty } = require('../../helpers/payments/loyalty');
 
 function conflict(message) {
     const error = new Error(message);
@@ -35,6 +37,7 @@ async function claim({ bookingId, userId, email, origin, checkoutExpiresAt }) {
     const { screeningId, movieId } = matches[0];
     return transaction(pools.auth, 'Reservation payment', async (connection) => {
         await checkCustomerBookingLimits(connection, userId, false);
+        const loyaltyPaidTickets = await reserveLoyalty(connection, userId, bookingId);
         const [screenings] = await connection.execute(
             `SELECT id, movie_id AS movieId FROM screenings
              WHERE id = ? AND date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR) FOR UPDATE`,
@@ -44,7 +47,7 @@ async function claim({ bookingId, userId, email, origin, checkoutExpiresAt }) {
             throw conflict('The reservation payment deadline has passed or the screening changed.');
         }
         const [movies] = await connection.execute(
-            'SELECT id, title, price FROM movies WHERE id = ?', [movieId]
+            'SELECT id, title, price, is_new_movie AS isNewMovie FROM movies WHERE id = ?', [movieId]
         );
         if (!movies.length) throw conflict('The movie is no longer available.');
         const [bookings] = await connection.execute(
@@ -56,12 +59,13 @@ async function claim({ bookingId, userId, email, origin, checkoutExpiresAt }) {
             throw conflict('This reservation is no longer available for payment.');
         }
         const [seats] = await connection.execute(
-            `SELECT seatNumber, isPaid FROM reservations
+            `SELECT seatNumber, isPaid, is_child_ticket AS isChildTicket FROM reservations
              WHERE booking_id = ? ORDER BY seatNumber FOR UPDATE`,
             [bookingId]
         );
         const seatIds = seats.map((seat) => seat.seatNumber);
         validateCustomerSeatCount(seatIds);
+        const loyaltyDiscountCount = rewardCount(loyaltyPaidTickets, seatIds.length);
         const savedSeats = typeof bookings[0].reservedSeats === 'string'
             ? JSON.parse(bookings[0].reservedSeats) : bookings[0].reservedSeats;
         if (seats.some((seat) => seat.isPaid) || !Array.isArray(savedSeats) ||
@@ -69,8 +73,15 @@ async function claim({ bookingId, userId, email, origin, checkoutExpiresAt }) {
             savedSeats.some((seat, index) => seat !== seatIds[index])) {
             throw conflict('The reservation seats need staff review before payment.');
         }
-        const amountCents = priceToCents(movies[0].price);
-        const totalAmountCents = amountCents * seatIds.length;
+        const { prices, totalCents: totalAmountCents } = calculateTicketPrices({
+            basePriceCents: priceToCents(movies[0].price),
+            isNewMovie: Boolean(movies[0].isNewMovie),
+            childTickets: seats.map((seat) => Boolean(seat.isChildTicket)),
+            loyaltyDiscountCount,
+        });
+        if (totalAmountCents < 50) {
+            throw conflict('Online payments must be at least €0.50. Please pay at the cinema.');
+        }
         if (!Number.isSafeInteger(totalAmountCents) || totalAmountCents > 2147483647) {
             throw conflict('The total price is too large to record.');
         }
@@ -79,14 +90,7 @@ async function claim({ bookingId, userId, email, origin, checkoutExpiresAt }) {
             mode: 'payment',
             customer_email: checkoutEmail,
             client_reference_id: bookingId,
-            line_items: [{
-                price_data: {
-                    currency: 'eur',
-                    product_data: { name: `${movies[0].title} - cinema ticket` },
-                    unit_amount: amountCents,
-                },
-                quantity: seatIds.length,
-            }],
+            line_items: ticketLineItems(movies[0].title, prices),
             branding_settings: { display_name: 'Rio Cinema' },
             metadata: { bookingId, reservationPaymentAttemptId: attemptId },
             expires_at: checkoutExpiresAt,
@@ -95,11 +99,12 @@ async function claim({ bookingId, userId, email, origin, checkoutExpiresAt }) {
         };
         const [updated] = await connection.execute(
             `UPDATE ticket_bookings b JOIN screenings s ON s.id = b.screening_id
-             SET b.status = 'pending_payment', b.total_amount_cents = ?
+             SET b.status = 'pending_payment', b.total_amount_cents = ?,
+                 b.loyalty_tracked = TRUE, b.loyalty_discount = ?, b.loyalty_per_ticket = TRUE
              WHERE b.id = ? AND b.status = 'unpaid' AND b.user_id = ?
                AND b.advance_reservation = TRUE
                AND s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)`,
-            [totalAmountCents, bookingId, userId]
+            [totalAmountCents, loyaltyDiscountCount > 0, bookingId, userId]
         );
         if (updated.affectedRows !== 1) throw conflict('The reservation payment deadline has passed.');
         await connection.execute(
@@ -147,7 +152,9 @@ async function applySession(attemptId, session) {
     if (!attempt) throw conflict('Payment attempt not found; manual reconciliation is required.');
     return transaction(pools.auth, 'Reservation payment reconciliation', async (connection) => {
         const [bookings] = await connection.execute(
-            `SELECT status, reserved_seats AS reservedSeats,
+            `SELECT status, reserved_seats AS reservedSeats, user_id AS userId,
+                    loyalty_tracked AS loyaltyTracked, loyalty_discount AS loyaltyDiscount,
+                    loyalty_per_ticket AS loyaltyPerTicket,
                     stripe_payment_intent_id AS paymentIntentId
              FROM ticket_bookings WHERE id = ? AND advance_reservation = TRUE FOR UPDATE`,
             [attempt.bookingId]
@@ -196,6 +203,13 @@ async function applySession(attemptId, session) {
                 seats.some((seat, index) => seat.isPaid || seat.seatNumber !== saved[index])) {
                 throw conflict('Paid reservation seats need manual reconciliation.');
             }
+            if (booking.loyaltyTracked && booking.userId) {
+                await settleLoyalty(connection, {
+                    userId: booking.userId, bookingId: attempt.bookingId,
+                    discountApplied: Boolean(booking.loyaltyDiscount), seatCount: seats.length, reserved: true,
+                    perTicket: Boolean(booking.loyaltyPerTicket),
+                });
+            }
             const [paidSeats] = await connection.execute(
                 'UPDATE reservations SET isPaid = TRUE WHERE booking_id = ? AND isPaid = FALSE', [attempt.bookingId]
             );
@@ -209,6 +223,9 @@ async function applySession(attemptId, session) {
             if (paidBooking.affectedRows !== 1) throw conflict('Could not confirm the paid reservation.');
             await connection.execute("UPDATE reservation_payment_attempts SET state = 'paid' WHERE id = ?", [attemptId]);
         } else if (decision.outcome === 'expired') {
+            if (booking.loyaltyTracked && booking.userId) {
+                await releaseLoyalty(connection, booking.userId, attempt.bookingId);
+            }
             const [updated] = await connection.execute(
                 `UPDATE ticket_bookings b JOIN screenings s ON s.id = b.screening_id
                  SET b.status = IF(s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR), 'unpaid', 'expired'),

@@ -6,7 +6,7 @@ const { ensureNoPendingReservationPayments } = require('../../helpers/payments/p
 
 const movieFields = [
     'price', 'imdb_id', 'title', 'release_year', 'rated', 'released_date',
-    'runtime_minutes', 'coming_soon', 'genre', 'director', 'writer', 'actors', 'plot',
+    'runtime_minutes', 'coming_soon', 'is_new_movie', 'genre', 'director', 'writer', 'actors', 'plot',
     'languages', 'poster_url', 'rating_imdb', 'rating_rotten_tomatoes',
     'rating_metacritic',
 ];

@@ -8,6 +8,8 @@ const { emailAddress } = require('../../helpers/validation/emailAddress');
 const { createReservationPaymentService } = require('../../services/reservationPaymentService');
 const { createTicketCheckoutRecoveryService } = require('../../services/ticketCheckoutRecoveryService');
 const { selectionFromRequest } = require('../../helpers/payments/selectionRequest');
+const { ticketLineItems } = require('../../helpers/payments/ticketPricing');
+const { progress } = require('../../helpers/payments/loyalty');
 
 function createStripeRouter({
     model,
@@ -70,14 +72,7 @@ function createStripeRouter({
             mode: 'payment',
             customer_email: email,
             client_reference_id: booking.id,
-            line_items: [{
-                price_data: {
-                    currency: 'eur',
-                    product_data: { name: `${booking.title} - cinema ticket` },
-                    unit_amount: booking.amountCents,
-                },
-                quantity: booking.seatIds.length,
-            }],
+            line_items: ticketLineItems(booking.title, booking.ticketPrices),
             branding_settings: { display_name: 'Rio Cinema' },
             metadata: { bookingId: booking.id, ticketCheckoutRecovery: '1' },
             expires_at: checkoutExpiresAt,
@@ -85,6 +80,19 @@ function createStripeRouter({
             cancel_url: `${origin}/cancel?booking_id=${encodeURIComponent(booking.id)}`,
         };
     }
+
+    router.get('/loyalty', authenticate, async (req, res) => {
+        try {
+            const pools = require('../../config/database');
+            const [rows] = await pools.auth.execute(
+                'SELECT paid_tickets AS paidTickets FROM customer_loyalty WHERE user_id = ?', [req.user.id]
+            );
+            return res.json(progress(rows.length ? rows[0].paidTickets : 0));
+        } catch (error) {
+            console.error('Loyalty lookup failed:', error.code || 'UNKNOWN_ERROR');
+            return res.status(500).json({ error: 'Could not load loyalty progress.' });
+        }
+    });
 
     router.post('/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
         if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
@@ -132,7 +140,7 @@ function createStripeRouter({
     });
 
     router.post('/checkout-sessions', originCheck, express.json(), authenticateOptional, async (req, res) => {
-        const { screeningId, seatIds } = req.body || {};
+        const { screeningId, seatIds, childSeatIds } = req.body || {};
         if (!Number.isSafeInteger(screeningId) || screeningId < 1 ||
             !Array.isArray(seatIds) || seatIds.length === 0) {
             return res.status(400).json({ error: 'Choose seats and enter a valid email address.' });
@@ -170,6 +178,7 @@ function createStripeRouter({
                 id: bookingId,
                 screeningId,
                 seatIds,
+                childSeatIds,
                 userId,
                 email,
                 checkoutExpiresAt,
@@ -204,14 +213,14 @@ function createStripeRouter({
             if (['SELECTION_UNAVAILABLE', 'SELECTION_EXPIRED', 'SELECTION_CONFLICT'].includes(error.code)) {
                 return res.status(409).json({ error: error.message, code: error.code });
             }
-            if (error.code === 'ACTIVE_CUSTOMER_BOOKING') {
+            if (error.code === 'ACTIVE_CUSTOMER_BOOKING' || error.code === 'LOYALTY_CONFLICT') {
                 return res.status(409).json({ error: error.message, code: error.code });
             }
             if (error.code === 'ACCOUNT_UNAVAILABLE') {
                 return res.status(401).json({ error: error.message });
             }
-            if (error.code === 'INVALID_SEATS') {
-                return res.status(400).json({ error: error.message });
+            if (error.code === 'INVALID_SEATS' || error.code === 'INVALID_TICKET_PRICING' || error.code === 'MINIMUM_CHECKOUT_AMOUNT') {
+                return res.status(400).json({ error: error.message, code: error.code });
             }
             if (error.code === 'INVALID_PRICE' || error.code === 'INVALID_SEAT_LAYOUT') {
                 console.error('Ticket configuration error:', error.code);
@@ -252,7 +261,7 @@ function createStripeRouter({
             });
             return res.status(201).json(result);
         } catch (error) {
-            if (['RESERVATION_CONFLICT', 'ACTIVE_CUSTOMER_BOOKING', 'INVALID_SEATS'].includes(error.code)) {
+            if (['RESERVATION_CONFLICT', 'ACTIVE_CUSTOMER_BOOKING', 'LOYALTY_CONFLICT', 'INVALID_SEATS'].includes(error.code)) {
                 return res.status(409).json({ error: error.message, code: error.code });
             }
             console.error('Reservation checkout could not be started:', error.code || 'UNKNOWN_ERROR');

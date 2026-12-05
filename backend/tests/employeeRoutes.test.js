@@ -87,7 +87,7 @@ test('employee routes validate and handle reservation, ticket, and customer oper
     assert.equal(created.status, 201);
     assert.deepEqual(calls[0], {
         name: 'Guest', email: 'guest@example.com', phone: null, userId: null,
-        screeningId: 2, seats: [1], advanceReservation: false,
+        screeningId: 2, seats: [1], childSeatIds: undefined, advanceReservation: false,
     });
     assert.equal((await post({
         name: 'Guest', email: 'guest@example.com', screeningId: 2, seats: [1], advanceReservation: true,
@@ -99,7 +99,7 @@ test('employee routes validate and handle reservation, ticket, and customer oper
     assert.equal(advance.status, 201);
     assert.deepEqual(calls[1], {
         name: 'Customer', email: 'customer@example.com', phone: null, userId: 8,
-        screeningId: 2, seats: [1, 2], advanceReservation: true,
+        screeningId: 2, seats: [1, 2], childSeatIds: undefined, advanceReservation: true,
     });
 
     assert.equal((await fetch(`${base}/tickets?q=x`, { headers })).status, 400);

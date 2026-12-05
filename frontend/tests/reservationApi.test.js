@@ -15,7 +15,7 @@ test('reservation requests use the account routes and surface server errors', as
   })
 
   assert.equal(fetchMock.mock.calls[0].arguments[0], '/api/user/reservations')
-  assert.deepEqual(JSON.parse(fetchMock.mock.calls[0].arguments[1].body), { screeningId: 8, seatIds: [1, 2] })
+  assert.deepEqual(JSON.parse(fetchMock.mock.calls[0].arguments[1].body), { screeningId: 8, seatIds: [1, 2], childSeatIds: [] })
   await assert.rejects(cancelReservation('booking-id'), { status: 409 })
   assert.equal(fetchMock.mock.calls[1].arguments[0], '/api/user/reservations/booking-id')
   assert.equal(fetchMock.mock.calls[1].arguments[1].method, 'DELETE')
@@ -48,5 +48,5 @@ test('reservation handoff includes selection credentials in headers, not the bod
   const options = fetchMock.mock.calls[0].arguments[1]
   assert.equal(options.headers['x-seat-selection-id'], 'selection-id')
   assert.equal(options.headers['x-seat-selection-token'], 'secret')
-  assert.deepEqual(JSON.parse(options.body), { screeningId: 8, seatIds: [1, 2] })
+  assert.deepEqual(JSON.parse(options.body), { screeningId: 8, seatIds: [1, 2], childSeatIds: [] })
 })

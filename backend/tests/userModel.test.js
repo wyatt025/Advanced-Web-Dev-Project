@@ -40,6 +40,7 @@ require.cache[dbPath] = {
         registered: {
             async execute(sql, params) {
                 calls.push({ sql, params });
+                if (sql.includes('FROM customer_loyalty')) return [[{ paidTickets: 8 }]];
                 return [sql.includes('FROM ticket_bookings')
                     ? registeredRows.tickets
                     : registeredRows.profile];
@@ -58,6 +59,7 @@ test("returns the account email and groups only that account's paid ticket seats
         id: 17,
         username: 'moviegoer',
         email: 'moviegoer@example.com',
+        loyalty: { paidTickets: 8, ticketsRemaining: 2, discountAvailable: false },
         tickets: [{
             id: 'booking-1',
             totalAmountCents: 2500,
@@ -71,10 +73,10 @@ test("returns the account email and groups only that account's paid ticket seats
             seatIds: [1, 2],
         }],
     });
-    assert.deepEqual(calls.map((call) => call.params), [[17], [17]]);
-    assert.ok(calls[1].sql.includes('m.rated AS movieRating'));
-    assert.match(calls[1].sql, /b\.user_id = \? AND b\.status = 'paid'/);
-    assert.equal(calls[1].sql.includes('ticket_refund_requests'), false);
+    assert.deepEqual(calls.map((call) => call.params), [[17], [17], [17]]);
+    assert.ok(calls[2].sql.includes('m.rated AS movieRating'));
+    assert.match(calls[2].sql, /b\.user_id = \? AND b\.status = 'paid'/);
+    assert.equal(calls[2].sql.includes('ticket_refund_requests'), false);
 });
 
 test('returns no profile when the authenticated account is missing', async () => {

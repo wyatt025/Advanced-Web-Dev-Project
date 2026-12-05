@@ -31,6 +31,25 @@ require.cache[dbPath] = {
     exports: { admin: { getConnection: async () => connection } },
 };
 const adminModel = require('../models/admin/adminManagementModel');
+const { validateMovie } = require('../helpers/movies/validateMovie');
+
+test('new movie status is validated separately from coming soon', () => {
+    const movie = { title: 'Movie', runtime_minutes: 90, price: '12.50', is_new_movie: true };
+    assert.equal(validateMovie(movie).is_new_movie, true);
+    assert.equal(validateMovie(movie).coming_soon, false);
+    assert.equal(validateMovie({ ...movie, is_new_movie: undefined }).is_new_movie, false);
+    assert.throws(() => validateMovie({ ...movie, is_new_movie: 1 }), { name: 'MovieValidationError' });
+});
+
+test('admin can update new movie status without changing coming soon', async () => {
+    calls = [];
+    conflict = false;
+    await adminModel.updateMovie(3, { title: 'Movie', runtime_minutes: 90, coming_soon: false, is_new_movie: true });
+    const update = calls.find((call) => call.sql?.startsWith('UPDATE movies'));
+    assert.ok(update.sql.includes('is_new_movie = ?'));
+    assert.equal(update.params[update.params.length - 2], true);
+    assert.ok(!update.sql.includes('coming_soon = ?'));
+});
 
 test('updating runtime locks auditoriums and checks conflicts using the new runtime', async () => {
     calls = [];
