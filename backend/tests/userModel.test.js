@@ -14,6 +14,7 @@ const registeredRows = {
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
             auditoriumName: 'Auditorium 1',
+            seatCapacity: 18, accessibleSeatCount: 2,
             seatNumber: 1,
         },
         {
@@ -25,6 +26,7 @@ const registeredRows = {
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
             auditoriumName: 'Auditorium 1',
+            seatCapacity: 18, accessibleSeatCount: 2,
             seatNumber: 2,
         },
     ],
@@ -65,6 +67,7 @@ test("returns the account email and groups only that account's paid ticket seats
             screeningDate: '2026-12-01T18:30:00.000Z',
             cinemaName: 'Rio Cinema',
             auditoriumName: 'Auditorium 1',
+            seatCapacity: 18, accessibleSeatCount: 2,
             seatIds: [1, 2],
         }],
     });

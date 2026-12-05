@@ -1,4 +1,5 @@
 import { regularSeats } from '../../utils/screeningAvailability.js'
+import WheelchairSpaces from '../../components/WheelchairSpaces.jsx'
 
 export default function SeatPicker({ screening, selected, onChange }) {
   const seats = regularSeats(screening)
@@ -23,6 +24,7 @@ export default function SeatPicker({ screening, selected, onChange }) {
       })}
     </div>
     <div className="ticket-legend"><span><i className="ticket-legend__seat" /> Available</span><span><i className="ticket-legend__seat is-selected" /> Selected</span><span><i className="ticket-legend__seat is-reserved" /> Reserved</span></div>
-    <p>Wheelchair space booking is not available yet.</p>
+    <WheelchairSpaces screening={screening} selected={selected}
+      onToggle={(seat) => onChange(selected.includes(seat) ? selected.filter((item) => item !== seat) : [...selected, seat].sort((a, b) => a - b))} />
   </section>
 }

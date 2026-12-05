@@ -89,6 +89,7 @@ async function setSeats({ id, token, screeningId, seatIds }) {
         if (session.screeningId !== null && session.screeningId !== screeningId) {
             throw selectionError('SELECTION_CONFLICT', 'Clear your current selection before changing screenings.');
         }
+        await connection.execute('SELECT id FROM screenings WHERE id = ? FOR UPDATE', [screeningId]);
         const [screenings] = await connection.execute(
             `SELECT s.id, a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount
              FROM screenings s JOIN auditoriums a ON a.id = s.auditorium_id

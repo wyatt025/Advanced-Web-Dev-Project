@@ -19,6 +19,12 @@ such as `R`, `NC-17`, and `N/A` are not inferred to mean 18+. Use a supported
 numeric rating when the notice is required. The current movie rating is used
 on the movie page, ticket receipt, and account receipts.
 
+Wheelchair spaces are selectable at the regular ticket price. Customers confirm
+their need before selecting a space; companion seats are selected separately.
+Wheelchair spaces share the existing hold, checkout and reservation flow and
+count toward the six-seat customer limit. Their numbers follow the regular
+seats and skip seat 13, and receipts label them as wheelchair spaces.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)

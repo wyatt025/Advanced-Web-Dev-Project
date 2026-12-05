@@ -14,8 +14,9 @@ import {
   updateEmployeeScreeningSeats,
 } from '../api/employeeApi.js'
 import ReservationForm from '../admin/components/ReservationForm.jsx'
+import WheelchairSpaces from '../components/WheelchairSpaces.jsx'
 import { paymentTotal } from '../admin/reservationPayment.js'
-import { regularSeats } from '../utils/screeningAvailability.js'
+import { formatSeat, regularSeats } from '../utils/screeningAvailability.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { summarizeReservationSeats } from '../utils/reservationDisplay.js'
 import { bookingsForEmployeeView } from './employeeBookings.js'
@@ -260,7 +261,7 @@ export default function EmployeeDashboard({ onSessionChange }) {
           <h3>{item.title}</h3>
           <p>{item.cinema} · {item.auditorium}</p>
           <p>{formatScreeningDate(item.screeningDate)}</p>
-          <p>{item.customerName || 'Guest'} · {item.email || 'No email'} · Seats {summarizeReservationSeats(item.seats)}</p>
+          <p>{item.customerName || 'Guest'} · {item.email || 'No email'} · Seats {summarizeReservationSeats(item.seats, item)}</p>
           <p className={`employee-status employee-status--${item.status}`}>{statusLabels[item.status] || item.status}</p>
           {item.advanceReservation && <p>Payment deadline: {formatScreeningDate(item.deadline)}</p>}
         </div>
@@ -285,7 +286,7 @@ export default function EmployeeDashboard({ onSessionChange }) {
           <div><dt>Screening</dt><dd>{formatScreeningDate(item.screeningDate)}</dd></div>
           <div><dt>Cinema</dt><dd>{item.cinema}</dd></div>
           <div><dt>Auditorium</dt><dd>{item.auditorium || 'Details unavailable'}</dd></div>
-          <div><dt>Seats</dt><dd>{summarizeReservationSeats(item.seats)}</dd></div>
+          <div><dt>Seats</dt><dd>{item.seats.map((seat) => formatSeat(seat, item)).join(', ')}</dd></div>
           <div><dt>Reference</dt><dd><code>{item.id}</code></dd></div>
           <div><dt>Total paid</dt><dd>{!Number.isSafeInteger(item.totalAmountCents) || item.totalAmountCents <= 0
             ? ''
@@ -490,6 +491,12 @@ export default function EmployeeDashboard({ onSessionChange }) {
                 </div>
               })}
             </div>
+            <WheelchairSpaces
+              screening={selectedScreening}
+              selected={seatChanges.map((change) => change.seatNumber)}
+              canToggleTaken={selectedScreening.staffBlockedSeats}
+              disabled={savingSeats}
+              onToggle={toggleScreeningSeat} />
             <div className="employee-seat-legend">
               <span><i className="employee-seat-legend__swatch is-free" /> Free</span>
               <span><i className="employee-seat-legend__swatch is-taken" /> Taken</span>

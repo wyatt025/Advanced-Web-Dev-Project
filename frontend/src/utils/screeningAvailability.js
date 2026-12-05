@@ -1,5 +1,9 @@
 export const MAX_CUSTOMER_SEATS = 6
 
+export function confirmWheelchairSelection(alreadySelected, confirm) {
+  return alreadySelected || confirm('Please confirm that you or someone in your booking needs a wheelchair space.')
+}
+
 export function leavesSeatGap(seats, seatsPerRow = 10) {
   const positions = seats
     .map((seat) => {
@@ -30,6 +34,25 @@ export function regularSeats(screening) {
   return Array.from({ length: Math.max(0, count) }, (_, index) =>
     index >= 12 ? index + 2 : index + 1
   )
+}
+
+export function accessibleSeats(screening) {
+  const regularCount = screening.seatCapacity - screening.accessibleSeatCount
+  return Array.from({ length: Math.max(0, screening.accessibleSeatCount) }, (_, index) => {
+    const position = regularCount + index
+    return position >= 12 ? position + 2 : position + 1
+  })
+}
+
+export function hasAvailableSeat(screening) {
+  const takenSeats = new Set(screening.takenSeats)
+  return [...regularSeats(screening), ...accessibleSeats(screening)].some((seat) => !takenSeats.has(seat))
+}
+
+export function formatSeat(seat, screening) {
+  if (!screening || !Number.isSafeInteger(screening.seatCapacity) ||
+      !Number.isSafeInteger(screening.accessibleSeatCount)) return String(seat)
+  return accessibleSeats(screening).includes(seat) ? `Wheelchair ${seat}` : String(seat)
 }
 
 export function hasAvailableRegularSeat(screening) {

@@ -4,6 +4,7 @@ import {
   getAdminReservations, deleteAdminReservation, markAdminReservationPaid,
 } from '../api/adminApi.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
+import { formatSeat } from '../utils/screeningAvailability.js'
 import ReservationForm from './components/ReservationForm.jsx'
 import { summarizeReservationSeats } from '../utils/reservationDisplay.js'
 import { paymentTotal } from './reservationPayment.js'
@@ -123,7 +124,7 @@ export default function AdminReservations({ requestConfirmation, purchases = fal
           <span>{item.cinema} - {item.auditorium}</span>
           <div className="admin-movies__details"><strong>{item.customerName || 'Name unavailable'}</strong><span className="admin-reservation-email">{item.email || 'Email unavailable'}</span></div>
           <div className="admin-movies__details"><strong>{item.title}</strong><span>{formatScreeningDate(item.screeningDate)}</span></div>
-          <span>Seats: {summarizeReservationSeats(item.seats)}</span>
+          <span>Seats: {summarizeReservationSeats(item.seats, item)}</span>
           <span className={`admin-reservation-status admin-reservation-status--${item.status}${item.advanceReservation && item.status === 'unpaid' ? ' admin-reservation-status--reservation-pending' : ''}`}>{displayStatus(item)}</span>
           <div className="admin-movies__actions"><button type="button" className="admin-action admin-action--gold" onClick={() => { setSelected(item); setError(''); setSection('details') }}>Details</button>{item.status === 'unpaid' && <button type="button" className="admin-action admin-action--green" onClick={() => requestPayment(item)}>Mark paid</button>}<button type="button" className="admin-action admin-action--red" disabled={item.status === 'pending_payment'} title={item.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(item)}>Delete</button></div>
         </li>)}</ul>}
@@ -136,7 +137,7 @@ export default function AdminReservations({ requestConfirmation, purchases = fal
       <p><strong>Phone:</strong> {selected.customerPhone || 'Unavailable'}</p>
       <p><strong>Movie:</strong> {selected.title}</p>
       <p><strong>Screening:</strong> {formatScreeningDate(selected.screeningDate)} — {selected.auditorium}, {selected.cinema}</p>
-      <p><strong>Seats:</strong> {selected.seats.join(', ') || 'None'}</p>
+      <p><strong>Seats:</strong> {selected.seats.map((seat) => formatSeat(seat, selected)).join(', ') || 'None'}</p>
       <p><strong>Status:</strong> {displayStatus(selected)}</p>
       {selected.advanceReservation && <p><strong>Payment deadline:</strong> {formatScreeningDate(selected.deadline)}</p>}
       {selected.status === 'unpaid' && <p><strong>Current total:</strong> {paymentTotal(selected) === null ? 'Unavailable' : `€${(paymentTotal(selected) / 100).toFixed(2)}`}</p>}

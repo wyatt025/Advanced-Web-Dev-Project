@@ -21,6 +21,7 @@ module.exports = {
                 COALESCE(b.customer_phone, u.phone) AS customerPhone,
                 m.title, m.poster_url AS posterUrl, m.price AS ticketPrice,
                 b.total_amount_cents AS totalAmountCents, c.name AS cinema, a.name AS auditorium,
+                a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount,
                 CONCAT(DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s'), 'Z') AS screeningDate,
                 r.seatNumber
              FROM ticket_bookings b
@@ -33,6 +34,7 @@ module.exports = {
              UNION ALL
              SELECT r.id, 'seat', IF(r.isPaid, 'paid', 'unpaid'), FALSE, NULL, NULL, u.email, s.id, r.created_at,
                 u.username, u.phone, m.title, m.poster_url, m.price, r.in_person_amount_cents, c.name, a.name,
+                a.maxSeats, a.accessibleSeats,
                 CONCAT(DATE_FORMAT(s.date, '%Y-%m-%dT%H:%i:%s'), 'Z'), r.seatNumber
              FROM reservations r
              JOIN screenings s ON s.id = r.screening_id
@@ -65,6 +67,7 @@ module.exports = {
     },
     async create(input, dbPool = pools.admin) {
         return transaction(dbPool, 'Reservation', async (connection) => {
+            await connection.execute('SELECT id FROM screenings WHERE id = ? LOCK IN SHARE MODE', [input.screeningId]);
             const [screenings] = await connection.execute(
                 `SELECT s.id, s.auditorium_id AS auditoriumId, a.maxSeats AS seatCapacity,
                         a.accessibleSeats AS accessibleSeatCount

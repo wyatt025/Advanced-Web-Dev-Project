@@ -54,6 +54,13 @@ test('employee seat blocks are saved under a locked screening and attributed to 
     assert.ok(calls.includes('release'));
 });
 
+test('employees can block a wheelchair space', async () => {
+    assert.deepEqual(await employeeModel.blockSeat(8, 20, 3), {
+        screeningId: 8, seatNumber: 20, taken: true,
+    });
+    assert.ok(calls.some((call) => call.sql?.startsWith('INSERT INTO employee_seat_blocks') && call.params[1] === 20));
+});
+
 test('employees cannot block an already-taken or non-bookable seat', async () => {
     taken = true;
     await assert.rejects(employeeModel.blockSeat(8, 14, 3), { code: 'RESERVATION_CONFLICT' });

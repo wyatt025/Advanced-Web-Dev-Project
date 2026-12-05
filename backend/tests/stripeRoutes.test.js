@@ -6,6 +6,7 @@ const jwt = require('jsonwebtoken');
 const Stripe = require('stripe');
 const {
     normalizeSeatIds,
+    accessibleSeatNumbers,
     priceToCents,
     regularSeatNumbers,
 } = require('../helpers/payments/paymentSeats');
@@ -131,6 +132,8 @@ test('validates seat layout, checkout email, and integer Stripe prices', () => {
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17,
     ]);
     assert.deepEqual(normalizeSeatIds([14, 2], 18, 2), [2, 14]);
+    assert.deepEqual(accessibleSeatNumbers(18, 2), [18, 19]);
+    assert.deepEqual(normalizeSeatIds([18, 19], 18, 2), [18, 19]);
     assert.throws(() => normalizeSeatIds([13], 18, 2), { code: 'INVALID_SEATS' });
     assert.throws(() => normalizeSeatIds([2, 2], 18, 2), { code: 'INVALID_SEATS' });
     assert.equal(emailAddress(' buyer@example.com '), 'buyer@example.com');
@@ -304,6 +307,7 @@ test('returns receipt details and seats for a booking', async () => {
                     screeningDate: '2026-12-01T18:30:00.000Z',
                     cinemaName: 'Rio Cinema',
                     auditoriumName: 'Auditorium 1',
+                    seatCapacity: 18, accessibleSeatCount: 2,
                     seatNumber: 1,
                 },
                 {
@@ -314,6 +318,7 @@ test('returns receipt details and seats for a booking', async () => {
                     screeningDate: '2026-12-01T18:30:00.000Z',
                     cinemaName: 'Rio Cinema',
                     auditoriumName: 'Auditorium 1',
+                    seatCapacity: 18, accessibleSeatCount: 2,
                     seatNumber: 2,
                 },
             ]];
@@ -334,6 +339,7 @@ test('returns receipt details and seats for a booking', async () => {
         screeningDate: '2026-12-01T18:30:00.000Z',
         cinemaName: 'Rio Cinema',
         auditoriumName: 'Auditorium 1',
+        seatCapacity: 18, accessibleSeatCount: 2,
         seatIds: [1, 2],
     });
 });

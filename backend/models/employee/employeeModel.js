@@ -1,7 +1,7 @@
 const pools = require('../../config/database');
 const reservationModel = require('../admin/adminReservationsModel');
 const { transaction } = require('../../helpers/database/transaction');
-const { regularSeatNumbers } = require('../../helpers/payments/paymentSeats');
+const { regularSeatNumbers, accessibleSeatNumbers } = require('../../helpers/payments/paymentSeats');
 const { updateAccountPassword } = require('../authModel');
 
 function reservationConflict(message) {
@@ -11,6 +11,7 @@ function reservationConflict(message) {
 }
 
 async function getBookableSeats(connection, screeningId) {
+    await connection.execute('SELECT id FROM screenings WHERE id = ? LOCK IN SHARE MODE', [screeningId]);
     const [rows] = await connection.execute(
         `SELECT s.id, a.maxSeats AS seatCapacity, a.accessibleSeats AS accessibleSeatCount
          FROM screenings s
@@ -20,7 +21,10 @@ async function getBookableSeats(connection, screeningId) {
         [screeningId]
     );
     if (!rows.length) throw reservationConflict('That screening is no longer available.');
-    return new Set(regularSeatNumbers(rows[0].seatCapacity, rows[0].accessibleSeatCount));
+    return new Set([
+        ...regularSeatNumbers(rows[0].seatCapacity, rows[0].accessibleSeatCount),
+        ...accessibleSeatNumbers(rows[0].seatCapacity, rows[0].accessibleSeatCount),
+    ]);
 }
 
 const employeeModel = {
