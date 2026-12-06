@@ -11,6 +11,12 @@ Authentication user: password lookup, corfirming users' data, payment confirmati
 
 # Ticket checkout deployment
 
+Customers may edit seats and child-ticket classifications on their own active
+unpaid reservations until 24 hours before the payment deadline (26 hours before
+the screening). Original seats remain reserved while editing; newly selected
+seats are not held until confirmation. The server checks availability and saves
+the change atomically, and reports conflicts without releasing original seats.
+
 For private screening requests, apply
 `migrations/20261211_private_screening_requests.sql` followed by
 `migrations/20261212_private_screening_status_names.sql` before deploying the

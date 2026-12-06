@@ -11,6 +11,7 @@ import { formatScreeningDate } from '../utils/screeningDates.js'
 import { requiresAgeId } from '../utils/ageRating.js'
 import AgeIdNotice from '../components/AgeIdNotice.jsx'
 import { UserReservationDetails, UserReservationList } from '../components/UserReservations.jsx'
+import ReservationSeatEditor from '../components/ReservationSeatEditor.jsx'
 import LoyaltyProgress from '../components/LoyaltyProgress.jsx'
 import { formatSeat } from '../utils/screeningAvailability.js'
 import './UserPage.css'
@@ -40,6 +41,7 @@ function UserPage() {
   const [reservationError, setReservationError] = useState('')
   const [reservationRevision, setReservationRevision] = useState(0)
   const [selectedReservationId, setSelectedReservationId] = useState(null)
+  const [editingReservationId, setEditingReservationId] = useState(null)
   const [cancelling, setCancelling] = useState('')
   const [checkoutEnabled, setCheckoutEnabled] = useState(false)
   const [checkoutAvailabilityError, setCheckoutAvailabilityError] = useState('')
@@ -89,7 +91,10 @@ function UserPage() {
     const now = Date.now()
     const deadlines = (reservations || [])
       .filter((reservation) => reservation.status === 'unpaid')
-      .map((reservation) => Date.parse(reservation.deadline))
+      .flatMap((reservation) => {
+        const deadline = Date.parse(reservation.deadline)
+        return [deadline, deadline - 24 * 60 * 60 * 1000]
+      })
       .filter((deadline) => Number.isFinite(deadline) && deadline > now)
     if (!deadlines.length) return undefined
     const timer = setTimeout(() => setReservationRevision((value) => value + 1),
@@ -231,11 +236,20 @@ function UserPage() {
               ? <p className="user-page__placeholder">You have no reservations yet.</p>
               : selectedReservation
                 ? <UserReservationDetails reservation={selectedReservation} onBack={() => setSelectedReservationId(null)}
+                  onEdit={() => setEditingReservationId(selectedReservation.id)}
                   checkoutEnabled={checkoutEnabled} paymentAction={paymentAction} cancelling={cancelling}
                   onPay={handlePayment} onCancelPayment={handleCancelPayment} onCancel={handleCancel} />
                 : <UserReservationList reservations={reservations} onView={setSelectedReservationId}
                   checkoutEnabled={checkoutEnabled} paymentAction={paymentAction} cancelling={cancelling}
                   onPay={handlePayment} onCancelPayment={handleCancelPayment} onCancel={handleCancel} />}
+            {editingReservationId && selectedReservation?.id === editingReservationId && <ReservationSeatEditor
+              reservation={selectedReservation}
+              onClose={() => { setEditingReservationId(null); setReservationRevision((value) => value + 1) }}
+              onSaved={({ seats, childSeatIds }) => {
+                setReservations((items) => items.map((item) => item.id === editingReservationId ? { ...item, seats, childSeatIds } : item))
+                setEditingReservationId(null)
+                setReservationRevision((value) => value + 1)
+              }} />}
           </section>
         </>
       )}

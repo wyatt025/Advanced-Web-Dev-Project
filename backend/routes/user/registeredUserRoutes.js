@@ -2,6 +2,7 @@ const express = require('express');
 const userRouter = express.Router();
 const userModel = require('../../models/user/registeredUserModel');
 const reservations = require('../../models/user/userReservationsModel');
+const reservationSeatEdit = require('../../models/user/reservationSeatEditModel');
 const { emailAddress } = require('../../helpers/validation/emailAddress');
 const { MAX_CUSTOMER_SEATS } = require('../../helpers/payments/paymentSeats');
 const { selectionFromRequest } = require('../../helpers/payments/selectionRequest');
@@ -10,6 +11,8 @@ function reservationError(res, error) {
     if (error.code === 'ACTIVE_CUSTOMER_BOOKING' || error.code === 'LOYALTY_CONFLICT') return res.status(409).json({ error: error.message, code: error.code });
     if (error.code === 'ACCOUNT_UNAVAILABLE') return res.status(401).json({ error: error.message });
     if (error.code === 'RESERVATION_CONFLICT') return res.status(409).json({ error: error.message });
+    if (error.code === 'RESERVATION_CHANGED') return res.status(409).json({ error: error.message, code: error.code });
+    if (error.code === 'SEAT_CONFLICT') return res.status(409).json({ error: error.message, code: error.code, seatIds: error.seatIds });
     if (['SELECTION_UNAVAILABLE', 'SELECTION_EXPIRED', 'SELECTION_CONFLICT', 'SEAT_UNAVAILABLE'].includes(error.code)) {
         return res.status(409).json({ error: error.message, code: error.code });
     }
@@ -44,6 +47,29 @@ userRouter.post('/reservations', async (req, res) => {
     try { return res.status(201).json(await reservations.create(req.user, screeningId, seatIds, selectionFromRequest(req), childSeatIds)); }
     catch (error) { return reservationError(res, error); }
 });
+
+userRouter.route('/reservations/:id/seats')
+    .get(async (req, res) => {
+        // Reservation IDs are UUIDs.
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)) {
+            return res.status(404).json({ error: 'Reservation not found.' });
+        }
+        try {
+            res.set('Cache-Control', 'no-store');
+            const result = await reservationSeatEdit.get(req.user.id, req.params.id);
+            return result ? res.json(result) : res.status(404).json({ error: 'Reservation not found.' });
+        } catch (error) { return reservationError(res, error); }
+    })
+    .patch(async (req, res) => {
+        // Reservation IDs are UUIDs.
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id)) {
+            return res.status(404).json({ error: 'Reservation not found.' });
+        }
+        try {
+            const result = await reservationSeatEdit.update(req.user.id, req.params.id, req.body || {});
+            return result ? res.json(result) : res.status(404).json({ error: 'Reservation not found.' });
+        } catch (error) { return reservationError(res, error); }
+    });
 
 userRouter.patch('/reservations/:id/ticket-types', async (req, res) => {
     // Reservation IDs are UUIDs.
