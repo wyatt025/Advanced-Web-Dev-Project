@@ -70,6 +70,70 @@
   font-size: 10px;
 }
 
+.loyalty-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.loyalty-info { position: relative; }
+.loyalty-info__button {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid #d6c9a5;
+  border-radius: 50%;
+  background: transparent;
+  color: #d6c9a5;
+  font: 700 13px sans-serif;
+  cursor: pointer;
+}
+.loyalty-info__button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.loyalty-info__text {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(300px, calc(100vw - 90px));
+  padding: 12px;
+  border: 1px solid #75643f;
+  border-radius: 6px;
+  background: #12110f;
+  color: #eee6d9;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+  visibility: hidden;
+}
+.loyalty-info:hover .loyalty-info__text,
+.loyalty-info.is-open .loyalty-info__text { visibility: visible; }
+.loyalty-progress__summary { margin: 12px 0; color: #d6c9a5; font-size: 14px; }
+.loyalty-progress { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; max-width: 470px; }
+.loyalty-progress__box {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border: 1px solid #665b4c;
+  border-radius: 4px;
+  background: #12110f;
+}
+.loyalty-progress__box--filled { border-color: #57a643; background: #57a643; }
+.loyalty-progress__box--reward { border-color: #d4af37; background: #d4af37; color: #16120a; font-size: 12px; font-weight: 700; }
+
+.user-reservation-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(120px, 1.2fr) minmax(90px, .8fr) auto auto;
+  gap: 14px;
+}
+.user-reservation-row > span { font-size: 13px; overflow-wrap: anywhere; }
+.user-reservation-row__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.user-reservation-details h3 { margin-top: 20px; color: var(--text-h); }
+.user-reservation-details fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid #665b4c; border-radius: 6px; }
+.user-reservation-details fieldset p { flex-basis: 100%; margin: 0; }
+.user-reservation-details fieldset label { display: inline-flex; gap: 4px; align-items: center; }
+
 .user-ticket-list {
   display: grid;
 }
@@ -128,6 +192,11 @@
 .user-ticket__details button:disabled {
   cursor: wait;
   opacity: 0.65;
+}
+
+@media (max-width: 900px) {
+  .user-reservation-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .user-reservation-row__actions { grid-column: 1 / -1; }
 }
 
 @media (max-width: 600px) {

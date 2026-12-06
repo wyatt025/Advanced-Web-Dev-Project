@@ -16,6 +16,15 @@ test('account loyalty display shows remaining tickets or a ready reward', async 
   const ready = render({ paidTickets: 9 })
   assert.ok(ready.includes('after 1 more paid ticket'))
   assert.ok(ready.includes('highest-priced'))
+  for (const count of [0, 8, 9]) {
+    const markup = render({ paidTickets: count })
+    assert.equal(markup.split('class="loyalty-progress__box').length - 1, 10)
+    assert.equal(markup.split('loyalty-progress__box--filled').length - 1, count)
+    assert.equal(markup.split('loyalty-progress__box--reward').length - 1, 1)
+    assert.ok(markup.includes(`${count} of 9 progress tickets paid`))
+    assert.ok(markup.includes('aria-label="About the loyalty discount"'))
+    assert.ok(markup.includes('aria-expanded="false"'))
+  }
 })
 
 test('checkout preview shows the reward in an order crossing the threshold', async (t) => {

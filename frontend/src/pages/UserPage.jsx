@@ -11,10 +11,11 @@ import {
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { requiresAgeId } from '../utils/ageRating.js'
 import AgeIdNotice from '../components/AgeIdNotice.jsx'
-import ReservationTicketTypes from '../components/ReservationTicketTypes.jsx'
+import { UserReservationDetails, UserReservationList } from '../components/UserReservations.jsx'
 import LoyaltyProgress from '../components/LoyaltyProgress.jsx'
 import { formatSeat } from '../utils/screeningAvailability.js'
 import './UserPage.css'
+import '../admin/AdminDashboard.css'
 
 function ticketReceiptText(ticket) {
   return [
@@ -39,6 +40,7 @@ function UserPage() {
   const [reservations, setReservations] = useState(null)
   const [reservationError, setReservationError] = useState('')
   const [reservationRevision, setReservationRevision] = useState(0)
+  const [selectedReservationId, setSelectedReservationId] = useState(null)
   const [cancelling, setCancelling] = useState('')
   const [checkoutEnabled, setCheckoutEnabled] = useState(false)
   const [checkoutAvailabilityError, setCheckoutAvailabilityError] = useState('')
@@ -46,6 +48,7 @@ function UserPage() {
   const [paymentError, setPaymentError] = useState('')
   const [paymentNotice, setPaymentNotice] = useState('')
   const [ticketNotice, setTicketNotice] = useState('')
+  const selectedReservation = reservations?.find((item) => item.id === selectedReservationId)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -227,39 +230,17 @@ function UserPage() {
             {reservationError && <div><p role="alert">{reservationError}</p><button type="button" onClick={() => setReservationRevision((value) => value + 1)}>Retry</button></div>}
             {!reservations ? !reservationError && <p role="status">Loading reservations...</p> : reservations.length === 0
               ? <p className="user-page__placeholder">You have no reservations yet.</p>
-              : <div className="user-ticket-list">{reservations.map((reservation) => (
-                <article className="user-ticket" key={reservation.id}>
-                  <div className="user-ticket__movie">
-                    <h3>{reservation.movieTitle}</h3>
-                    <p>{formatScreeningDate(reservation.screeningDate)} · {reservation.cinemaName} · {reservation.auditoriumName}</p>
-                    <p>Payment deadline: {formatScreeningDate(reservation.deadline)}</p>
-                  </div>
-                  <div className="user-ticket__details">
-                    <span>Seats: {reservation.seats.map((seat) => formatSeat(seat, reservation)).join(', ')}</span>
-                    <span>{reservation.status === 'unpaid' ? 'Unpaid' : reservation.status === 'pending_payment' ? 'Payment in progress' : reservation.status}</span>
-                    {reservation.status === 'unpaid' && <p>The current ticket price is shown at checkout before you pay.</p>}
-                    {reservation.status === 'unpaid' && <ReservationTicketTypes reservation={reservation}
-                      disabled={Boolean(paymentAction || cancelling)}
-                      onSave={async (id, childSeatIds) => {
-                        await updateReservationTicketTypes(id, childSeatIds)
-                        setReservations((items) => items.map((item) => item.id === id ? { ...item, childSeatIds } : item))
-                      }} />}
-                    {reservation.status === 'pending_payment' && <p>Your seats remain held while payment is confirmed. Contact the cinema if the outcome cannot be confirmed.</p>}
-                    {reservation.status === 'unpaid' && checkoutEnabled && <button type="button" disabled={Boolean(paymentAction || cancelling)}
-                      onClick={() => handlePayment(reservation.id)}>
-                      {paymentAction === reservation.id ? 'Starting checkout...' : 'Pay online'}
-                    </button>}
-                    {reservation.status === 'pending_payment' && <button type="button" disabled={Boolean(paymentAction || cancelling)}
-                      onClick={() => handleCancelPayment(reservation.id)}>
-                      {paymentAction === reservation.id ? 'Checking payment...' : 'Cancel payment attempt'}
-                    </button>}
-                    {reservation.status === 'unpaid' && <button type="button" disabled={Boolean(cancelling || paymentAction)}
-                      onClick={() => handleCancel(reservation.id)}>
-                      {cancelling === reservation.id ? 'Cancelling...' : 'Cancel reservation'}
-                    </button>}
-                  </div>
-                </article>
-              ))}</div>}
+              : selectedReservation
+                ? <UserReservationDetails reservation={selectedReservation} onBack={() => setSelectedReservationId(null)}
+                  checkoutEnabled={checkoutEnabled} paymentAction={paymentAction} cancelling={cancelling}
+                  onPay={handlePayment} onCancelPayment={handleCancelPayment} onCancel={handleCancel}
+                  onSaveTicketTypes={async (id, childSeatIds) => {
+                    await updateReservationTicketTypes(id, childSeatIds)
+                    setReservations((items) => items.map((item) => item.id === id ? { ...item, childSeatIds } : item))
+                  }} />
+                : <UserReservationList reservations={reservations} onView={setSelectedReservationId}
+                  checkoutEnabled={checkoutEnabled} paymentAction={paymentAction} cancelling={cancelling}
+                  onPay={handlePayment} onCancelPayment={handleCancelPayment} onCancel={handleCancel} />}
           </section>
         </>
       )}
