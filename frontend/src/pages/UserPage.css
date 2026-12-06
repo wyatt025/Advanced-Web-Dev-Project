@@ -124,11 +124,11 @@
 
 .user-reservation-row {
   display: grid;
-  grid-template-columns: minmax(100px, 1fr) minmax(120px, 1.2fr) minmax(90px, .8fr) auto auto;
+  grid-template-columns: minmax(120px, 1fr) minmax(130px, 1fr) auto;
   gap: 14px;
 }
 .user-reservation-row > span { font-size: 13px; overflow-wrap: anywhere; }
-.user-reservation-row__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.user-reservation-row__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .user-reservation-details h3 { margin-top: 20px; color: var(--text-h); }
 .user-reservation-details fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid #665b4c; border-radius: 6px; }
 .user-reservation-details fieldset p { flex-basis: 100%; margin: 0; }
