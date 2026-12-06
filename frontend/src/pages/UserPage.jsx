@@ -6,7 +6,6 @@ import {
   getReservationCheckoutAvailability,
   startReservationCheckout,
   cancelReservationCheckout,
-  updateReservationTicketTypes,
 } from '../api/reservationApi.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { requiresAgeId } from '../utils/ageRating.js'
@@ -233,11 +232,7 @@ function UserPage() {
               : selectedReservation
                 ? <UserReservationDetails reservation={selectedReservation} onBack={() => setSelectedReservationId(null)}
                   checkoutEnabled={checkoutEnabled} paymentAction={paymentAction} cancelling={cancelling}
-                  onPay={handlePayment} onCancelPayment={handleCancelPayment} onCancel={handleCancel}
-                  onSaveTicketTypes={async (id, childSeatIds) => {
-                    await updateReservationTicketTypes(id, childSeatIds)
-                    setReservations((items) => items.map((item) => item.id === id ? { ...item, childSeatIds } : item))
-                  }} />
+                  onPay={handlePayment} onCancelPayment={handleCancelPayment} onCancel={handleCancel} />
                 : <UserReservationList reservations={reservations} onView={setSelectedReservationId}
                   checkoutEnabled={checkoutEnabled} paymentAction={paymentAction} cancelling={cancelling}
                   onPay={handlePayment} onCancelPayment={handleCancelPayment} onCancel={handleCancel} />}

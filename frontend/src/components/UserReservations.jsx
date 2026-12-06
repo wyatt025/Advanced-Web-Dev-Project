@@ -1,4 +1,3 @@
-import ReservationTicketTypes from './ReservationTicketTypes.jsx'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { formatSeat } from '../utils/screeningAvailability.js'
 
@@ -45,7 +44,7 @@ export function UserReservationList({ reservations, onView, ...actions }) {
   )}</ul>
 }
 
-export function UserReservationDetails({ reservation, onBack, onSaveTicketTypes, ...actions }) {
+export function UserReservationDetails({ reservation, onBack, ...actions }) {
   return <div className="user-reservation-details">
     <div className="admin-detail-toolbar">
       <button type="button" className="admin-action admin-action--gold" onClick={onBack}>Back to reservations</button>
@@ -61,7 +60,5 @@ export function UserReservationDetails({ reservation, onBack, onSaveTicketTypes,
     <p><strong>Status:</strong> <ReservationStatus reservation={reservation} /></p>
     <p><strong>Payment deadline:</strong> {formatScreeningDate(reservation.deadline)}</p>
     {reservation.status === 'pending_payment' && <p>Your seats remain held while payment is confirmed. Contact the cinema if the outcome cannot be confirmed.</p>}
-    {reservation.status === 'unpaid' && <ReservationTicketTypes key={reservation.id} reservation={reservation}
-      disabled={Boolean(actions.paymentAction || actions.cancelling)} onSave={onSaveTicketTypes} buttonClassName="admin-action admin-action--gold" />}
   </div>
 }

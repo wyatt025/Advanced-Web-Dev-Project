@@ -5,7 +5,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
-test('reservation list and details retain actions and ticket editing in the right view', async (t) => {
+test('reservation list and details retain actions without child ticket selection', async (t) => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const server = await createServer({ root, server: { middlewareMode: true, ws: false }, appType: 'custom' })
   t.after(() => server.close())
@@ -36,11 +36,12 @@ test('reservation list and details retain actions and ticket editing in the righ
   assert.ok(!list.includes('Seats:'))
   assert.ok(!list.includes('Child tickets'))
   assert.ok(!list.includes('The current ticket price is shown at checkout'))
-  const details = render(UserReservationDetails, { reservation, onBack: () => {}, onSaveTicketTypes: () => {}, ...actions })
+  const details = render(UserReservationDetails, { reservation, onBack: () => {}, ...actions })
   assert.ok(details.includes('Back to reservations'))
   assert.ok(details.includes('>Edit</button>'))
-  assert.ok(details.includes('Child tickets'))
-  assert.ok(details.includes('Save ticket types'))
+  assert.ok(!details.includes('Child tickets'))
+  assert.ok(!details.includes('Save ticket types'))
+  assert.ok(details.includes('admin-reservation-status--unpaid'))
   assert.ok(details.includes('Payment deadline'))
   assert.ok(details.includes('<strong>Seats:</strong> 1, 2'))
   assert.ok(!details.includes('Seat editing is not available'))
@@ -54,6 +55,8 @@ test('reservation list and details retain actions and ticket editing in the righ
   for (const status of ['paid', 'cancelled', 'expired']) {
     const markup = render(UserReservationList, { reservations: [{ ...reservation, status }], onView: () => {}, ...actions })
     assert.ok(markup.includes(`admin-reservation-status--${status}`))
+    const statusDetails = render(UserReservationDetails, { reservation: { ...reservation, status }, onBack: () => {}, ...actions })
+    assert.ok(statusDetails.includes(`admin-reservation-status--${status}`))
     assert.ok(!markup.includes('Cancel reservation'))
     assert.ok(!markup.includes('Pay online'))
   }
