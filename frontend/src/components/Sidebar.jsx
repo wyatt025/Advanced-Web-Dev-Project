@@ -82,6 +82,12 @@ function Sidebar({ session, sessionLoading, sessionError, onSessionChange }) {
         >
           <span>About Us</span>
         </NavLink>}
+        {session?.role !== 'employee' && <NavLink
+          className={({ isActive }) => `site-sidebar__link${isActive ? ' is-active' : ''}`}
+          to="/private-screenings"
+        >
+          <span>Private Screenings</span>
+        </NavLink>}
         {!sessionLoading && !sessionError && session && session.role !== 'employee' && (
         <NavLink
           className={({ isActive }) =>

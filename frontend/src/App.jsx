@@ -13,6 +13,7 @@ import HomePage from './pages/HomePage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import MoviePage from './pages/MoviePage.jsx'
 import TicketPage from './pages/TicketPage.jsx'
+import PrivateScreeningPage from './pages/PrivateScreeningPage.jsx'
 import { Cancel, Success } from './pages/PaymentPages.jsx'
 
 
@@ -86,6 +87,7 @@ function App() {
             } />
             <Route path="/movies/:movieId" element={<MoviePage />} />
             <Route path="/about" element={<AboutPage />} />
+            <Route path="/private-screenings" element={<PrivateScreeningPage />} />
             <Route path="/movies" element={<HomePage />} />
             <Route path="/success" element={<Success />} />
             <Route path="/cancel" element={<Cancel />} />

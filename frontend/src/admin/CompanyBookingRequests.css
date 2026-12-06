@@ -1,0 +1,12 @@
+.company-requests__list { list-style: none; padding: 0; display: grid; gap: 14px; }
+.company-requests__list li { padding: 18px; border: 1px solid #665b4c; border-radius: 8px; background: #12110f; overflow-wrap: anywhere; }
+.company-requests__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.company-requests__heading h2 { margin: 0; color: var(--text-h); font-size: 19px; }
+.company-requests__status { padding: 4px 10px; border: 1px solid currentColor; border-radius: 6px; text-transform: capitalize; }
+.company-requests__status--pending { color: #e8c85b; }
+.company-requests__status--confirmed { color: #8cda7d; }
+.company-requests__status--cancelled { color: #ff8a8a; }
+.company-requests dl { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr); gap: 6px 12px; }
+.company-requests dt { font-weight: 700; }
+.company-requests dd { margin: 0; }
+.company-requests__actions { display: flex; flex-wrap: wrap; gap: 10px; }
