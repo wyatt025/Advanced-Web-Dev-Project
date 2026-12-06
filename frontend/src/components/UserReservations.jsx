@@ -1,10 +1,9 @@
 import ReservationTicketTypes from './ReservationTicketTypes.jsx'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { formatSeat } from '../utils/screeningAvailability.js'
-import { summarizeReservationSeats } from '../utils/reservationDisplay.js'
 
 const statusLabels = {
-  unpaid: 'Reservation pending payment', pending_payment: 'Payment in progress',
+  unpaid: 'Unpaid', pending_payment: 'Payment in progress',
   paid: 'Paid reservation', expired: 'Expired reservation', cancelled: 'Cancelled',
 }
 
@@ -14,20 +13,21 @@ function ReservationStatus({ reservation }) {
   </span>
 }
 
-function ReservationActions({ reservation, checkoutEnabled, paymentAction, cancelling, onPay, onCancelPayment, onCancel }) {
+function ReservationActions({ reservation, checkoutEnabled, paymentAction, cancelling, onPay, onCancelPayment, onCancel, onView }) {
   const busy = Boolean(paymentAction || cancelling)
   return <div className="admin-movies__actions">
-    {reservation.status === 'unpaid' && checkoutEnabled && <button type="button" className="admin-action admin-action--green"
-      disabled={busy} onClick={() => onPay(reservation.id)}>
-      {paymentAction === reservation.id ? 'Starting checkout...' : 'Pay online'}
+    {reservation.status === 'unpaid' && <button type="button" className="admin-action admin-action--red"
+      disabled={busy} onClick={() => onCancel(reservation.id)}>
+      {cancelling === reservation.id ? 'Cancelling...' : 'Cancel reservation'}
     </button>}
     {reservation.status === 'pending_payment' && <button type="button" className="admin-action admin-action--gold"
       disabled={busy} onClick={() => onCancelPayment(reservation.id)}>
       {paymentAction === reservation.id ? 'Checking payment...' : 'Cancel payment attempt'}
     </button>}
-    {reservation.status === 'unpaid' && <button type="button" className="admin-action admin-action--red"
-      disabled={busy} onClick={() => onCancel(reservation.id)}>
-      {cancelling === reservation.id ? 'Cancelling...' : 'Cancel reservation'}
+    {onView && <button type="button" className="admin-action admin-action--gold" onClick={() => onView(reservation.id)}>View details</button>}
+    {reservation.status === 'unpaid' && checkoutEnabled && <button type="button" className="admin-action admin-action--green"
+      disabled={busy} onClick={() => onPay(reservation.id)}>
+      {paymentAction === reservation.id ? 'Starting checkout...' : 'Pay online'}
     </button>}
   </div>
 }
@@ -35,13 +35,11 @@ function ReservationActions({ reservation, checkoutEnabled, paymentAction, cance
 export function UserReservationList({ reservations, onView, ...actions }) {
   return <ul className="admin-movies__list user-reservation-list">{reservations.map((reservation) =>
     <li className="admin-movies__row user-reservation-row" key={reservation.id}>
-      <span>{reservation.cinemaName} - {reservation.auditoriumName}</span>
-      <div className="admin-movies__details"><strong>{reservation.movieTitle}</strong><span>{formatScreeningDate(reservation.screeningDate)}</span></div>
-      <span>Seats: {summarizeReservationSeats(reservation.seats, reservation)}</span>
-      <ReservationStatus reservation={reservation} />
+      <div className="admin-movies__details"><strong>{reservation.movieTitle}</strong><span>{reservation.cinemaName} - {reservation.auditoriumName}</span><span>{formatScreeningDate(reservation.screeningDate)}</span></div>
+      <div className="admin-movies__details"><strong>Payment Deadline</strong><span>{formatScreeningDate(reservation.deadline)}</span></div>
       <div className="user-reservation-row__actions">
-        <button type="button" className="admin-action admin-action--gold" onClick={() => onView(reservation.id)}>View details</button>
-        <ReservationActions reservation={reservation} {...actions} />
+        <ReservationStatus reservation={reservation} />
+        <ReservationActions reservation={reservation} onView={onView} {...actions} />
       </div>
     </li>
   )}</ul>
