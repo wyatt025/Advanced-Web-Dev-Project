@@ -64,6 +64,22 @@ CREATE TABLE IF NOT EXISTS `movies` (
   `rating_metacritic` VARCHAR(20)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS `private_screening_requests` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `movie_id` INT NOT NULL,
+  `movie_title` VARCHAR(255) NOT NULL,
+  `cinema_id` INT NOT NULL,
+  `cinema_name` VARCHAR(255) NOT NULL,
+  `requested_at` DATETIME NOT NULL,
+  `company_name` VARCHAR(255) NOT NULL,
+  `company_id` VARCHAR(100) NOT NULL,
+  `phone` VARCHAR(50) NOT NULL,
+  `email` VARCHAR(254) NOT NULL,
+  `status` ENUM('pending','confirmed','cancelled') NOT NULL DEFAULT 'pending',
+  `created_at` DATETIME NOT NULL DEFAULT (UTC_TIMESTAMP()),
+  INDEX `idx_private_requests_created` (`created_at`, `id`)
+) ENGINE=InnoDB;
+
 -- id, movie_id, auditorium_id, date
 CREATE TABLE IF NOT EXISTS `screenings` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -240,6 +256,8 @@ GRANT SELECT ON riocinemadb.cinemas             TO 'role_public';
 GRANT SELECT ON riocinemadb.auditoriums         TO 'role_public';
 GRANT SELECT ON riocinemadb.movies              TO 'role_public';
 GRANT SELECT ON riocinemadb.screenings          TO 'role_public';
+GRANT INSERT (movie_id, movie_title, cinema_id, cinema_name, requested_at, company_name, company_id, phone, email)
+  ON riocinemadb.private_screening_requests TO 'role_public';
 
 -- Registered: all public access plus the account's own identifier (enforced by the API query).
 GRANT 'role_public' TO 'role_registered';
@@ -276,6 +294,7 @@ GRANT INSERT, UPDATE, DELETE ON riocinemadb.movies      TO 'role_admin';
 GRANT INSERT, UPDATE, DELETE ON riocinemadb.screenings  TO 'role_admin';
 GRANT INSERT, UPDATE, DELETE ON riocinemadb.cinemas     TO 'role_admin';
 GRANT INSERT, UPDATE, DELETE ON riocinemadb.auditoriums TO 'role_admin';
+GRANT SELECT, UPDATE (status) ON riocinemadb.private_screening_requests TO 'role_admin';
 GRANT SELECT, INSERT, DELETE ON riocinemadb.ticket_bookings TO 'role_admin';
 GRANT UPDATE (status, total_amount_cents, paid_at, in_person_paid_at) ON riocinemadb.ticket_bookings TO 'role_admin';
 GRANT SELECT (id, username, email, phone, role, created_at),

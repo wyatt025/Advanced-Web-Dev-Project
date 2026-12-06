@@ -92,6 +92,17 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
             className={({ isActive }) =>
               `site-sidebar__link${isActive ? ' is-active' : ''}`
             }
+            to="/admin/company-booking-requests"
+          >
+            <span>Company Booking Requests</span>
+          </NavLink>
+        )}
+
+        {!sessionLoading && !sessionError && session?.role === 'admin' && (
+          <NavLink
+            className={({ isActive }) =>
+              `site-sidebar__link${isActive ? ' is-active' : ''}`
+            }
             to="/admin/users"
           >
             <span>Users</span>

@@ -11,6 +11,18 @@ Authentication user: password lookup, corfirming users' data, payment confirmati
 
 # Ticket checkout deployment
 
+For private screening requests, apply
+`migrations/20261211_private_screening_requests.sql` followed by
+`migrations/20261212_private_screening_status_names.sql` before deploying the
+backend. The second migration preserves existing requests, renaming approved to
+confirmed and denied to cancelled. Do not run old and new backend versions
+concurrently while applying it. Public access can submit requests but cannot read them; only the admin
+database role can read requests and update their status. The movie and cinema
+names are saved with the request so later catalog changes do not erase them.
+Times are stored in UTC and displayed in Finnish local time. Admins must contact
+the business and create a confirmed screening or booking manually; changing a
+status sends no email and does not create a booking.
+
 For the new-movie price setting, apply
 `migrations/20261207_new_movie_pricing.sql` after the ticket checkout recovery
 migration and before deploying this backend. Existing movies default to not

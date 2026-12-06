@@ -13,6 +13,7 @@ adminRouter.use('/reservations', require('./adminReservationsRoutes'));
 adminRouter.use('/locations', require('./adminLocationsRoutes'));
 adminRouter.use('/users', require('./adminUsersRoutes'));
 adminRouter.use('/movies', require('./adminMoviesRoutes'));
+adminRouter.use('/company-booking-requests', require('./privateScreeningRoutes'));
 
 // Open auditorium lookup.
 adminRouter.get('/auditoriums', async (req, res) => {
