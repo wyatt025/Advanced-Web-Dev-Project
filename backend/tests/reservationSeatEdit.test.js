@@ -7,6 +7,7 @@ let originalSeats;
 let taken;
 let owned;
 let finalUpdate;
+let lockBookingExists;
 const connection = {
     async beginTransaction() { calls.push('begin'); },
     async commit() { calls.push('commit'); },
@@ -16,6 +17,7 @@ const connection = {
         calls.push({ sql, params });
         if (sql.startsWith('SELECT GET_LOCK')) return [[{ acquired: 1 }]];
         if (sql.startsWith('SELECT RELEASE_LOCK')) return [[{ released: 1 }]];
+        if (sql.startsWith('SELECT id FROM ticket_bookings')) return [lockBookingExists ? [{ id: 'booking' }] : []];
         if (sql.startsWith('SELECT b.status')) return [owned ? [{ ...booking }] : []];
         if (sql.startsWith('SELECT seatNumber, isPaid')) return [originalSeats];
         if (sql.startsWith('SELECT seatNumber FROM v_taken_seats')) return [taken.map((seatNumber) => ({ seatNumber }))];
@@ -40,7 +42,7 @@ require.cache[dbPath] = {
 const model = require('../models/user/reservationSeatEditModel');
 const input = () => ({ seatIds: [2, 3], childSeatIds: [2], expectedSeatIds: [1, 2], expectedChildSeatIds: [2] });
 beforeEach(() => {
-    calls = []; owned = true; taken = []; finalUpdate = 1;
+    calls = []; owned = true; taken = []; finalUpdate = 1; lockBookingExists = true;
     booking = { status: 'unpaid', reservedSeats: '[1,2]', auditoriumId: 4, seatCapacity: 20, accessibleSeatCount: 2, beforeEditCutoff: 1 };
     originalSeats = [{ seatNumber: 1, isPaid: 0, isChildTicket: 0 }, { seatNumber: 2, isPaid: 0, isChildTicket: 1 }];
 });
@@ -59,9 +61,19 @@ test('atomically replaces seats and records child types under the screening lock
     assert.deepEqual(await model.update(7, 'booking', input()), { seats: [2, 3], childSeatIds: [2] });
     const lock = calls.find((call) => call.sql?.startsWith('SELECT GET_LOCK'));
     assert.deepEqual(lock.params, ['riocinemadb:screening:8']);
-    const bookingLock = calls.find((call) => call.sql?.startsWith('SELECT b.status'));
+    const screeningLock = calls.find((call) => call.sql?.startsWith('SELECT id FROM screenings'));
+    const bookingLock = calls.find((call) => call.sql?.startsWith('SELECT id FROM ticket_bookings'));
+    const bookingRead = calls.find((call) => call.sql?.startsWith('SELECT b.status'));
+    const seatLock = calls.find((call) => call.sql?.startsWith('SELECT seatNumber, isPaid'));
     assert.ok(bookingLock.sql.includes('FOR UPDATE'));
-    assert.ok(bookingLock.sql.includes('INTERVAL 26 HOUR'));
+    assert.deepEqual(bookingLock.params, ['booking', 7, 8]);
+    assert.ok(!bookingLock.sql.includes('JOIN'));
+    assert.ok(!bookingRead.sql.includes('FOR UPDATE'));
+    assert.ok(bookingRead.sql.includes('INTERVAL 26 HOUR'));
+    assert.ok(seatLock.sql.includes('FOR UPDATE'));
+    assert.ok(calls.indexOf(screeningLock) < calls.indexOf(bookingLock));
+    assert.ok(calls.indexOf(bookingLock) < calls.indexOf(bookingRead));
+    assert.ok(calls.indexOf(bookingRead) < calls.indexOf(seatLock));
     const deletion = calls.find((call) => call.sql?.startsWith('DELETE FROM reservations WHERE booking_id'));
     assert.deepEqual(deletion.params, ['booking', 1]);
     const insertion = calls.find((call) => call.sql?.startsWith('INSERT INTO reservations'));
@@ -71,6 +83,14 @@ test('atomically replaces seats and records child types under the screening lock
     const update = calls.find((call) => call.sql?.includes('SET b.reserved_seats'));
     assert.deepEqual(update.params, ['[2,3]', 'booking', 7]);
     assert.ok(calls.indexOf('commit') > calls.indexOf(update));
+});
+
+test('does not edit a reservation that disappears before its booking row is locked', async () => {
+    lockBookingExists = false;
+    assert.equal(await model.update(7, 'booking', input()), null);
+    assert.equal(calls.some((call) => call.sql?.startsWith('SELECT b.status')), false);
+    assert.equal(calls.some((call) => call.sql?.startsWith('DELETE FROM reservations')), false);
+    assert.equal(calls.some((call) => call.sql?.startsWith('INSERT INTO reservations')), false);
 });
 
 test('conflicts leave original seats untouched and return the taken seat numbers', async () => {

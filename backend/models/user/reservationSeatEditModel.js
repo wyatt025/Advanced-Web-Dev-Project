@@ -26,8 +26,7 @@ async function loadReservation(connection, userId, bookingId, screeningId, lock 
                 s.date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 26 HOUR) AS beforeEditCutoff
          FROM ticket_bookings b JOIN screenings s ON s.id = b.screening_id
          JOIN auditoriums a ON a.id = s.auditorium_id
-         WHERE b.id = ? AND b.user_id = ? AND b.advance_reservation = TRUE AND b.screening_id = ?
-         ${lock ? 'FOR UPDATE' : ''}`,
+         WHERE b.id = ? AND b.user_id = ? AND b.advance_reservation = TRUE AND b.screening_id = ?`,
         [bookingId, userId, screeningId]
     );
     if (!rows.length) return null;
@@ -70,6 +69,13 @@ async function update(userId, bookingId, { seatIds, childSeatIds, expectedSeatId
     if (!screeningId) return null;
     return transaction(pools.auth, 'Reservation seat edit', async (connection) => {
         await connection.execute('SELECT id FROM screenings WHERE id = ? FOR UPDATE', [screeningId]);
+        // Lock the booking separately: the auth role can read, but cannot lock, auditoriums.
+        const [lockedBookings] = await connection.execute(
+            `SELECT id FROM ticket_bookings
+             WHERE id = ? AND user_id = ? AND advance_reservation = TRUE AND screening_id = ? FOR UPDATE`,
+            [bookingId, userId, screeningId]
+        );
+        if (!lockedBookings.length) return null;
         const booking = await loadReservation(connection, userId, bookingId, screeningId, true);
         if (!booking) return null;
         const seats = normalizeSeatIds(seatIds, booking.seatCapacity, booking.accessibleSeatCount);
