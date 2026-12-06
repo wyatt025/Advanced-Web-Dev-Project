@@ -1,0 +1,23 @@
+.reservation-editor {
+  width: min(700px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 24px;
+  border: 1px solid #75643f;
+  border-radius: 10px;
+  color: #eee6d9;
+  background: #1b1815;
+}
+.reservation-editor::backdrop { background: #000b; }
+.reservation-editor h2 { margin-top: 0; }
+.reservation-editor__map { overflow-x: auto; padding: 10px; }
+.reservation-editor .ticket-seat.is-deselected, .reservation-editor .ticket-wheelchair-slot.is-deselected {
+  border-color: #83bd91;
+  color: #83bd91;
+  background: rgba(212, 175, 55, 0.12);
+}
+.reservation-editor .ticket-legend__seat.is-deselected { border-color: #83bd91; }
+.reservation-editor__children { display: flex; flex-wrap: wrap; gap: 12px; border: 1px solid #665b4c; border-radius: 6px; }
+.reservation-editor__children p { flex-basis: 100%; margin: 0; }
+.reservation-editor__actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }

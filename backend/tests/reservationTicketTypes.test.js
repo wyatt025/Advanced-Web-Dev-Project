@@ -32,9 +32,15 @@ test('locks an owned unpaid reservation and saves types atomically', async () =>
     assert.equal(await updateReservationTicketTypes(pool, input), true);
     const lock = calls.find((call) => call.sql?.startsWith('SELECT status, user_id'));
     assert.ok(lock.sql.includes('FOR UPDATE'));
+    assert.ok(calls.find((call) => call.sql?.startsWith('SELECT date >')).sql.includes('INTERVAL 26 HOUR'));
     const writes = calls.filter((call) => call.sql?.startsWith('UPDATE reservations'));
     assert.deepEqual(writes.map((call) => call.params), [[false, 'booking', 1], [true, 'booking', 18]]);
     assert.ok(calls.indexOf('commit') > calls.indexOf(writes[1]));
+});
+
+test('staff retain the existing payment deadline for ticket type changes', async () => {
+    assert.equal(await updateReservationTicketTypes(pool, { ...input, userId: null }), true);
+    assert.ok(calls.find((call) => call.sql?.startsWith('SELECT date >')).sql.includes('INTERVAL 2 HOUR'));
 });
 
 test('does not disclose or change another customer reservation', async () => {

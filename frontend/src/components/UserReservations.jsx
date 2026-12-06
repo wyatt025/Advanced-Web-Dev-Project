@@ -44,12 +44,14 @@ export function UserReservationList({ reservations, onView, ...actions }) {
   )}</ul>
 }
 
-export function UserReservationDetails({ reservation, onBack, ...actions }) {
+export function UserReservationDetails({ reservation, onBack, onEdit, ...actions }) {
+  const canEdit = reservation.status === 'unpaid'
   return <div className="user-reservation-details">
     <div className="admin-detail-toolbar">
       <button type="button" className="admin-action admin-action--gold" onClick={onBack}>Back to reservations</button>
       <div className="admin-detail-toolbar__actions">
-        <button type="button" className="admin-action admin-action--gold">Edit</button>
+        <button type="button" className="admin-action admin-action--gold" disabled={!canEdit || Boolean(actions.paymentAction || actions.cancelling)}
+          onClick={onEdit}>Edit</button>
         <ReservationActions reservation={reservation} {...actions} />
       </div>
     </div>

@@ -21,12 +21,14 @@ async function updateReservationTicketTypes(pool, { bookingId, userId = null, ch
             throw conflict('Ticket types can only be changed on an active unpaid reservation.');
         }
         if (booking.advanceReservation) {
+            const cutoffHours = userId === null ? 2 : 26;
             const [screenings] = await connection.execute(
-                'SELECT date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR) AS beforeDeadline FROM screenings WHERE id = ?',
+                `SELECT date > DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${cutoffHours} HOUR) AS beforeDeadline FROM screenings WHERE id = ?`,
                 [booking.screeningId]
             );
             if (!screenings.length || !screenings[0].beforeDeadline) {
-                throw conflict('The reservation payment deadline has passed.');
+                throw conflict(userId === null ? 'The reservation payment deadline has passed.' :
+                    'Ticket types can only be changed at least 24 hours before the payment deadline.');
             }
         }
         const [seats] = await connection.execute(
