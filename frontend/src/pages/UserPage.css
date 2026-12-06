@@ -130,9 +130,7 @@
 .user-reservation-row > span { font-size: 13px; overflow-wrap: anywhere; }
 .user-reservation-row__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .user-reservation-details h3 { margin-top: 20px; color: var(--text-h); }
-.user-reservation-details fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid #665b4c; border-radius: 6px; }
-.user-reservation-details fieldset p { flex-basis: 100%; margin: 0; }
-.user-reservation-details fieldset label { display: inline-flex; gap: 4px; align-items: center; }
+.user-reservation-details .admin-reservation-status { border: 0; padding: 0; }
 
 .user-ticket-list {
   display: grid;
