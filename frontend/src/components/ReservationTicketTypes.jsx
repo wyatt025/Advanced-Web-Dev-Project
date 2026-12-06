@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatSeat } from '../utils/screeningAvailability.js'
 
-export default function ReservationTicketTypes({ reservation, onSave, disabled = false }) {
+export default function ReservationTicketTypes({ reservation, onSave, disabled = false, buttonClassName }) {
   const [children, setChildren] = useState(reservation.childSeatIds || [])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -31,7 +31,7 @@ export default function ReservationTicketTypes({ reservation, onSave, disabled =
         }} />
         {formatSeat(seat, reservation)}
       </label>)}
-      <button type="button" onClick={save}>{saving ? 'Saving...' : 'Save ticket types'}</button>
+      <button type="button" className={buttonClassName} onClick={save}>{saving ? 'Saving...' : 'Save ticket types'}</button>
     </fieldset>
     {error && <p role="alert">{error}</p>}
     {saved && <p role="status">Ticket types saved.</p>}
