@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getCurrentSession } from './api/authApi.js'
 import './App.css'
 import Sidebar from './components/Sidebar.jsx'
+import NavBar from './components/NavBar.jsx'
 import AdminSidebar from './admin/AdminSidebar.jsx'
 import BottomBar from './components/BottomBar.jsx'
 import AdminRoute from './admin/AdminRoute.jsx'
@@ -62,7 +63,7 @@ function App() {
   const isEmployeeDesk = isEmployee && pathname === '/employee'
 
   return (
-    <div className={`app-shell${isEmployee ? ' app-shell--employee' : ''}`}>
+    <div className={`app-shell${isEmployee ? ' app-shell--employee' : ''}${!isEmployee && session?.role !== 'admin' ? ' app-shell--public' : ''}`}>
       {!isEmployeeDesk && (session?.role === 'admin' ? (
         <AdminSidebar 
           session={session}
@@ -70,8 +71,15 @@ function App() {
           sessionError={sessionError}
           onSessionChange={updateSession}
         />
-      ) : (
+      ) : isEmployee ? (
         <Sidebar 
+          session={session}
+          sessionLoading={sessionLoading}
+          sessionError={sessionError}
+          onSessionChange={updateSession}
+        />
+      ) : (
+        <NavBar
           session={session}
           sessionLoading={sessionLoading}
           sessionError={sessionError}
