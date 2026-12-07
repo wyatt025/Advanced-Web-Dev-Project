@@ -7,7 +7,7 @@
   width: 100%;
   padding: 10px 24px;
   border-bottom: 1px solid var(--gold);
-  background: #171412;
+  background-image: linear-gradient(to bottom, var(--gold), black 50%);
 }
 
 .site-nav__left,
@@ -56,12 +56,12 @@
 .site-nav__link:hover,
 .site-nav__link.is-active {
   color: var(--gold);
-  background: rgba(212, 175, 55, 0.12);
+  background: #d4af376e;
 }
 
 .site-nav__button:hover {
   color: var(--accent);
-  background: rgba(212, 55, 55, 0.12);
+  background: rgba(212, 55, 55, 0.416);
 }
 
 .site-nav__button:disabled {
