@@ -16,6 +16,18 @@ const statusLabels = {
   expired: 'Expired', cancelled: 'Cancelled',
 }
 
+export function displayReservationStatus(item) {
+  if (item.advanceReservation) {
+    if (item.status === 'paid') return 'Paid reservation'
+    if (item.status === 'expired') return 'Expired reservation'
+  }
+  return statusLabels[item.status] || item.status
+}
+
+export function ReservationStatusFilter({ purchases, status, onChange }) {
+  return <div className="admin-movies__filters"><label className="admin-field">Status<select value={status} onChange={(event) => onChange(event.target.value)}><option value="">All statuses</option>{purchases && Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{value === 'unpaid' ? 'Unpaid (all bookings)' : label}</option>)}<option value="reservation:unpaid">{purchases ? 'Unpaid reservations' : 'Unpaid'}</option><option value="reservation:paid">Paid reservation</option><option value="reservation:expired">Expired reservation</option></select></label></div>
+}
+
 export default function AdminReservations({ requestConfirmation, purchases = false }) {
   const { state: navigationState } = useLocation()
   const [screeningFilter, setScreeningFilter] = useState(() => navigationState?.screeningId ? { id: navigationState.screeningId, title: navigationState.screeningTitle } : null)
@@ -91,14 +103,6 @@ export default function AdminReservations({ requestConfirmation, purchases = fal
     })
   }
   const heading = purchases ? 'Ticket Purchases' : 'Reservations'
-  function displayStatus(item) {
-    if (item.advanceReservation) {
-      if (item.status === 'unpaid') return 'Reservation pending payment'
-      if (item.status === 'paid') return 'Paid reservation'
-      if (item.status === 'expired') return 'Expired reservation'
-    }
-    return statusLabels[item.status] || item.status
-  }
   const filtered = bookings.filter((item) => {
     const text = query.trim().toLocaleLowerCase()
     const statusMatches = !status || (status.startsWith('reservation:')
@@ -118,7 +122,7 @@ export default function AdminReservations({ requestConfirmation, purchases = fal
         <button type="button" className="admin-action admin-action--neutral" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters</button>
         <button type="button" className="admin-action admin-action--green" onClick={() => { setNotice(''); setError(''); setSection('add') }}>{purchases ? 'Add unpaid booking' : 'Add reservation'}</button>
       </div>
-      {showFilters && <div className="admin-movies__filters"><label className="admin-field">Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{purchases && Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}<option value="reservation:unpaid">Reservation pending payment</option><option value="reservation:paid">Paid reservation</option><option value="reservation:expired">Expired reservation</option></select></label></div>}
+      {showFilters && <ReservationStatusFilter purchases={purchases} status={status} onChange={setStatus} />}
       {screeningFilter && <p>Showing reservations for {screeningFilter.title}. <button type="button" className="admin-action admin-action--neutral" onClick={() => setScreeningFilter(null)}>Clear screening filter</button></p>}
       {loading ? <p role="status">Loading reservations...</p> : error ? <button className="admin-action admin-action--gold" onClick={refresh}>Retry</button> : filtered.length === 0 ? <p>No reservations match your search.</p> :
         <ul className="admin-movies__list">{filtered.map((item) => <li className="admin-movies__row admin-reservation-row" key={`${item.kind}:${item.id}`}>
@@ -126,7 +130,7 @@ export default function AdminReservations({ requestConfirmation, purchases = fal
           <div className="admin-movies__details"><strong>{item.customerName || 'Name unavailable'}</strong><span className="admin-reservation-email">{item.email || 'Email unavailable'}</span></div>
           <div className="admin-movies__details"><strong>{item.title}</strong><span>{formatScreeningDate(item.screeningDate)}</span></div>
           <span>Seats: {summarizeReservationSeats(item.seats, item)}</span>
-          <span className={`admin-reservation-status admin-reservation-status--${item.status}${item.advanceReservation && item.status === 'unpaid' ? ' admin-reservation-status--reservation-pending' : ''}`}>{displayStatus(item)}</span>
+          <span className={`admin-reservation-status admin-reservation-status--${item.status}${item.advanceReservation && item.status === 'unpaid' ? ' admin-reservation-status--reservation-pending' : ''}`}>{displayReservationStatus(item)}</span>
           <div className="admin-movies__actions"><button type="button" className="admin-action admin-action--gold" onClick={() => { setSelected(item); setError(''); setSection('details') }}>Details</button>{item.status === 'unpaid' && <button type="button" className="admin-action admin-action--green" onClick={() => requestPayment(item)}>Mark paid</button>}<button type="button" className="admin-action admin-action--red" disabled={item.status === 'pending_payment'} title={item.status === 'pending_payment' ? 'Pending-payment bookings cannot be deleted while checkout may be active.' : undefined} onClick={() => requestDelete(item)}>Delete</button></div>
         </li>)}</ul>}
     </section>}
@@ -145,7 +149,7 @@ export default function AdminReservations({ requestConfirmation, purchases = fal
           setSelected((item) => ({ ...item, childSeatIds }))
           setBookings((items) => items.map((item) => item.id === id && item.kind === 'booking' ? { ...item, childSeatIds } : item))
         }} />}
-      <p><strong>Status:</strong> {displayStatus(selected)}</p>
+      <p><strong>Status:</strong> {displayReservationStatus(selected)}</p>
       {selected.userId && selected.status === 'unpaid' && <p>{paymentLoyaltyRewards(selected) > 0
         ? `50% loyalty discount applies to ${paymentLoyaltyRewards(selected)} ticket(s).`
         : `The next loyalty discount is earned after ${10 - selected.loyaltyPaidTickets} more paid ticket(s).`}</p>}

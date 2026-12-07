@@ -54,13 +54,24 @@ test('extracted admin components render their existing forms and views', async (
   assert.ok(reservationForm.includes('Browse screenings'))
   assert.ok(render(ReservationForm, { requestConfirmation: noop, onCancel: noop, onSaved: noop, advanceReservation: true }).includes('Add reservation'))
 
-  const AdminReservations = (await server.ssrLoadModule('/src/admin/AdminReservations.jsx')).default
+  const { default: AdminReservations, displayReservationStatus, ReservationStatusFilter } =
+    await server.ssrLoadModule('/src/admin/AdminReservations.jsx')
   const renderAdminList = (purchases) => renderToStaticMarkup(
     React.createElement(MemoryRouter, null, React.createElement(AdminReservations, { purchases, requestConfirmation: noop }))
   )
   assert.ok(renderAdminList(false).includes('<h1>Reservations</h1>'))
   assert.ok(renderAdminList(true).includes('<h1>Ticket Purchases</h1>'))
   assert.ok(renderAdminList(true).includes('Add unpaid booking'))
+  assert.equal(displayReservationStatus({ advanceReservation: true, status: 'unpaid' }), 'Unpaid')
+  assert.equal(displayReservationStatus({ advanceReservation: false, status: 'unpaid' }), 'Unpaid')
+  assert.equal(displayReservationStatus({ advanceReservation: false, status: 'pending_payment' }), 'Pending payment')
+  assert.equal(displayReservationStatus({ advanceReservation: true, status: 'paid' }), 'Paid reservation')
+  const reservationFilter = render(ReservationStatusFilter, { purchases: false, status: '', onChange: noop })
+  const purchaseFilter = render(ReservationStatusFilter, { purchases: true, status: '', onChange: noop })
+  assert.ok(reservationFilter.includes('value="reservation:unpaid">Unpaid</option>'))
+  assert.ok(purchaseFilter.includes('value="reservation:unpaid">Unpaid reservations</option>'))
+  assert.ok(purchaseFilter.includes('value="unpaid">Unpaid (all bookings)</option>'))
+  assert.ok(!purchaseFilter.includes('Reservation pending payment'))
 
   const SeatPicker = await load('SeatPicker')
   const seats = render(SeatPicker, {
