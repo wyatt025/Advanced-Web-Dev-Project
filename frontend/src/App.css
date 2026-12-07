@@ -4,6 +4,10 @@
   min-height: 100svh;
 }
 
+.app-shell--public {
+  flex-direction: column;
+}
+
 .app-content {
   display: flex;
   flex: 1;

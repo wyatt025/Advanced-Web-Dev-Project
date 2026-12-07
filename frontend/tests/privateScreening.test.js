@@ -30,7 +30,7 @@ test('public and admin navigation expose the relevant pages', async (t) => {
   const server = await createServer({ root, server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   t.after(() => server.close())
   const load = async (path) => (await server.ssrLoadModule(path)).default
-  const sidebar = await load('/src/components/Sidebar.jsx')
+  const sidebar = await load('/src/components/NavBar.jsx')
   const adminSidebar = await load('/src/admin/AdminSidebar.jsx')
   const page = await load('/src/pages/PrivateScreeningPage.jsx')
   const admin = await load('/src/admin/CompanyBookingRequests.jsx')

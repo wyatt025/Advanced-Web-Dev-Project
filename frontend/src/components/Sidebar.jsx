@@ -1,28 +1,10 @@
-import { useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { logout } from '../api/authApi'
+import { Link, NavLink } from 'react-router-dom'
 import rioLogo from '../images/Cinematic_RIO_Marquee_Logo.png'
+import useLogout from './useLogout.js'
 import './Sidebar.css'
 
 function Sidebar({ session, sessionLoading, sessionError, onSessionChange }) {
-  const navigate = useNavigate()
-  const [logoutStatus, setLogoutStatus] = useState('')
-  const [isLoggingOut, setIsLoggingOut] = useState(false)
-
-  async function handleLogout() {
-    setLogoutStatus('')
-    setIsLoggingOut(true)
-
-    try {
-      await logout()
-      onSessionChange(null)
-      navigate('/login')
-    } catch (error) {
-      setLogoutStatus(error.message || 'Could not log out. Please try again.')
-    } finally {
-      setIsLoggingOut(false)
-    }
-  }
+  const { handleLogout, isLoggingOut, logoutStatus } = useLogout(onSessionChange)
   return (
     <aside className="site-sidebar">
       <Link className="site-sidebar__brand" to="/" aria-label="Movie Theater Rio home">
