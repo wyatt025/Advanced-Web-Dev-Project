@@ -1,0 +1,81 @@
+.admin-account-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 24px 0;
+  pointer-events: none;
+}
+
+.admin-account-bar__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #000;
+  pointer-events: auto;
+}
+
+.admin-account-bar__profile {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0 11px;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.admin-account-bar__profile:hover,
+.admin-account-bar__profile.is-active {
+  color: var(--gold);
+  background: rgba(212, 175, 55, 0.12);
+}
+
+.admin-account-bar__logout {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border-color: var(--accent-border);
+  background: rgba(0,0,0,0);
+  color: #d6c9a5;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.admin-account-bar__logout:hover {
+  color: var(--accent);
+  background: rgba(212, 55, 55, 0.12);
+}
+
+.admin-account-bar__profile:focus-visible,
+.admin-account-bar__logout:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.admin-account-bar__status:not(:empty) {
+  flex-basis: 100%;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .admin-account-bar {
+    padding: 10px 16px 0;
+  }
+}
