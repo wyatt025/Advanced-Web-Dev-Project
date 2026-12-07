@@ -4,6 +4,7 @@ import './App.css'
 import Sidebar from './components/Sidebar.jsx'
 import NavBar from './components/NavBar.jsx'
 import AdminSidebar from './admin/AdminSidebar.jsx'
+import AdminAccountBar from './admin/AdminAccountBar.jsx'
 import BottomBar from './components/BottomBar.jsx'
 import AdminRoute from './admin/AdminRoute.jsx'
 import UserRoute from './components/UserRoute.jsx'
@@ -69,7 +70,6 @@ function App() {
           session={session}
           sessionLoading={sessionLoading}
           sessionError={sessionError}
-          onSessionChange={updateSession}
         />
       ) : isEmployee ? (
         <Sidebar 
@@ -87,6 +87,9 @@ function App() {
         />
       ))}
       <div className="app-content">
+        {session?.role === 'admin' && !sessionLoading && !sessionError && (
+          <AdminAccountBar onSessionChange={updateSession} />
+        )}
         <main className="app-main">
           <Routes>
             <Route path="/" element={<HomePage />} />
