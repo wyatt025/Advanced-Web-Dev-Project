@@ -24,17 +24,17 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
     }
   }
   return (
-    <aside className="site-sidebar">
-      <Link className="site-sidebar__brand" to="/" aria-label="Movie Theater Rio home">
+    <aside className="admin-sidebar">
+      <Link className="admin-sidebar__brand" to="/" aria-label="Movie Theater Rio home">
         <img src={rioLogo} alt="Rio - Oulu Tampere" />
       </Link>
 
-      <nav className="site-sidebar__nav" aria-label="Main navigation">
+      <nav className="admin-sidebar__nav" aria-label="Main navigation">
         
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/admin"
             end
@@ -46,7 +46,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/admin/movies"
           >
@@ -57,7 +57,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/admin/screenings"
           >
@@ -68,7 +68,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/admin/ticket-purchases"
           >
@@ -79,7 +79,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/admin/reservations"
           >
@@ -90,7 +90,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/admin/company-booking-requests"
           >
@@ -101,7 +101,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/admin/users"
           >
@@ -112,7 +112,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/admin/locations"
           >
@@ -122,7 +122,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session?.role === 'admin' && (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/employee"
           >
@@ -133,7 +133,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         {!sessionLoading && !sessionError && session && (
         <NavLink
           className={({ isActive }) =>
-            `site-sidebar__link${isActive ? ' is-active' : ''}`
+            `admin-sidebar__link${isActive ? ' is-active' : ''}`
           }
           to="/user"
           style={({
@@ -149,13 +149,13 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
       </nav>
 
         
-      <div className="site-sidebar__account">
+      <div className="admin-sidebar__account">
         {sessionLoading ? (
           <p>Loading session...</p>
         ) : sessionError ? (
           <>
             <p role="alert">{sessionError}</p>
-            <button className="site-sidebar__account__link" type="button" onClick={() => window.location.reload()}>
+            <button className="admin-sidebar__account__link" type="button" onClick={() => window.location.reload()}>
               Retry
             </button>
           </>
@@ -163,7 +163,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
           <>
             <button
               type="button"
-              className="site-sidebar__account__link"
+              className="admin-sidebar__account__link"
               onClick={handleLogout}
               disabled={isLoggingOut}
             >
@@ -175,7 +175,7 @@ function AdminSidebar({ session, sessionLoading, sessionError, onSessionChange }
         ) : (
           <NavLink
             className={({ isActive }) =>
-              `site-sidebar__link${isActive ? ' is-active' : ''}`
+              `admin-sidebar__link${isActive ? ' is-active' : ''}`
             }
             to="/login"
           >
