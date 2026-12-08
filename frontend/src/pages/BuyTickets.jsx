@@ -35,7 +35,6 @@ export default function BuyTickets({
   return (
     <footer className="ticket-summary">
       <div className="ticket-summary__selection" aria-live="polite">
-        <strong>{seatCount ? `${seatCount} ${seatCount === 1 ? 'seat' : 'seats'} selected` : 'No seats selected'}</strong>
         <dl className="ticket-summary__details">
           <div><dt>Cinema:</dt><dd>{cinema || 'Not selected'}</dd></div>
           <div><dt>Theater:</dt><dd>{screening?.auditorium || 'Not selected'}</dd></div>
@@ -44,7 +43,6 @@ export default function BuyTickets({
           <div><dt>Child tickets:</dt><dd>{childCount}</dd></div>
         </dl>
         <h3 className="ticket-summary__total">Total: {total || 'Select seats to see the total'}</h3>
-        <p>Seats are held for a limited time after you continue to checkout.</p>
         {isNewMovie && <p>Includes the 15% new-movie increase.</p>}
         {rewards > 0 && <p>Includes a 50% loyalty discount on {rewards} {rewards === 1 ? 'ticket' : 'tickets'}.</p>}
       </div>

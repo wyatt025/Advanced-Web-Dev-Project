@@ -26,7 +26,6 @@ export function ChildTicketSelection({ seatCount, childCount, onChange, disabled
       {Array.from({ length: seatCount + 1 }, (_, count) => <option key={count} value={count}>{count}</option>)}
     </select>
     <p>The cinema may check age.</p>
-    <p>Child tickets are assigned automatically in seat-number order.</p>
   </section>
 }
 

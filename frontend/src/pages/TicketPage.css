@@ -424,11 +424,6 @@
   gap: 12px;
 }
 
-.ticket-summary__selection strong {
-  color: var(--text-h);
-  font-size: 13px;
-}
-
 .ticket-summary__selection p {
   color: #a99f8d;
   font-size: 11px;
@@ -448,7 +443,7 @@
   gap: 4px 8px;
 }
 
-.ticket-summary__details dt { font-weight: 600; }
+.ticket-summary__details dt { color: var(--text-h); font-weight: 700; }
 .ticket-summary__details dd { margin: 0; overflow-wrap: anywhere; }
 .ticket-summary__time { margin-left: 12px; }
 
@@ -456,7 +451,7 @@
   margin: 0;
   padding-top: 12px;
   border-top: 1px solid #494034;
-  color: var(--text-h);
+  color: var(--gold);
   font-size: 16px;
 }
 
