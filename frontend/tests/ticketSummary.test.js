@@ -31,6 +31,8 @@ test('ticket summary, child count, and gap notice render the requested controls'
     assert.ok(summary.includes(text), text)
   }
   assert.ok(summary.indexOf('ticket-summary__selection') < summary.indexOf('ticket-summary__purchase'))
+  assert.ok(!summary.includes('seats selected'))
+  assert.ok(!summary.includes('Seats are held for a limited time after you continue to checkout.'))
   assert.ok(summary.indexOf('Continue to payment') < summary.indexOf('The final price is confirmed'))
   assert.ok(summary.indexOf('Reserve without paying') < summary.indexOf('Reservations must be paid'))
   const children = renderToStaticMarkup(React.createElement(ChildTicketSelection, {
@@ -39,6 +41,7 @@ test('ticket summary, child count, and gap notice render the requested controls'
   assert.ok(children.includes('Number of child tickets'))
   assert.ok(children.includes('<option value="1" selected="">1</option>'))
   assert.ok(children.includes('The cinema may check age.'))
+  assert.ok(!children.includes('Child tickets are assigned automatically in seat-number order.'))
   assert.ok(!children.includes('checkbox'))
   const notice = renderToStaticMarkup(React.createElement(SeatGapNotice, { onDismiss: () => {} }))
   assert.ok(notice.includes('role="status"'))
