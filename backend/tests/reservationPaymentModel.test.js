@@ -119,8 +119,8 @@ test('reservation checkout applies one reward when the order crosses the thresho
     seats[1].isChildTicket = 1;
     const result = await claim(input());
     assert.equal(result.totalAmountCents, 1438);
-    assert.deepEqual(result.request.line_items.map((item) => [item.price_data.unit_amount, item.quantity]),
-        [[719, 2]]);
+    assert.deepEqual(result.request.line_items.map((item) => [item.price_data.product_data.name, item.price_data.unit_amount, item.quantity]),
+        [['Movie - adult cinema ticket', 719, 1], ['Movie - child cinema ticket', 719, 1]]);
     const update = calls.find((call) => call.sql?.startsWith('UPDATE ticket_bookings'));
     assert.deepEqual(update.params, [1438, true, 'booking-id', 7]);
     assert.ok(calls.some((call) => call.sql?.startsWith('UPDATE customer_loyalty SET pending_booking_id = ?')));

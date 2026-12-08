@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { getReservationSeatEdit, updateReservationSeats } from '../api/reservationApi.js'
-import { confirmWheelchairSelection, formatSeat, MAX_CUSTOMER_SEATS, regularSeats, toggleCustomerSeat } from '../utils/screeningAvailability.js'
+import { formatSeat, MAX_CUSTOMER_SEATS, regularSeats, toggleCustomerSeat } from '../utils/screeningAvailability.js'
 import WheelchairSpaces from './WheelchairSpaces.jsx'
 import TicketNoticeDialog from './TicketNoticeDialog.jsx'
+import ConfirmationDialog from '../admin/components/ConfirmationDialog.jsx'
 import '../pages/TicketPage.css'
 import './ReservationSeatEditor.css'
 
 export function ReservationSeatMap({ snapshot, seats, saving, onToggle }) {
+  const [wheelchairSeat, setWheelchairSeat] = useState(null)
   const regular = regularSeats(snapshot)
   const rows = Array.from({ length: Math.ceil(regular.length / 10) }, (_, index) => Math.ceil(regular.length / 10) - index)
   const deselected = snapshot.seats.filter((seat) => !seats.includes(seat))
@@ -33,8 +35,14 @@ export function ReservationSeatMap({ snapshot, seats, saving, onToggle }) {
     </div>
     <WheelchairSpaces screening={snapshot} selected={seats} deselected={deselected} canToggleTaken={snapshot.seats}
       disabled={saving} onToggle={(seat) => {
-        if (confirmWheelchairSelection(seats.includes(seat) || snapshot.seats.includes(seat), window.confirm.bind(window))) onToggle(seat)
+        if (seats.includes(seat) || snapshot.seats.includes(seat)) onToggle(seat)
+        else setWheelchairSeat(seat)
       }} />
+    {wheelchairSeat !== null && <ConfirmationDialog confirmation={{
+      kind: 'confirm', title: 'Wheelchair space',
+      message: 'Please confirm that you or someone in your booking needs a wheelchair space.',
+      onConfirm: () => onToggle(wheelchairSeat),
+    }} onDismiss={() => setWheelchairSeat(null)} />}
     <div className="ticket-screen"><span>SCREEN</span></div>
     <div className="ticket-legend">
       <span><i className="ticket-legend__seat" /> Available</span>

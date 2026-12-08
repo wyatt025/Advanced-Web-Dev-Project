@@ -90,7 +90,7 @@ async function claim({ bookingId, userId, email, origin, checkoutExpiresAt }) {
             mode: 'payment',
             customer_email: checkoutEmail,
             client_reference_id: bookingId,
-            line_items: ticketLineItems(movies[0].title, prices),
+            line_items: ticketLineItems(movies[0].title, prices, seats.map((seat) => Boolean(seat.isChildTicket))),
             branding_settings: { display_name: 'Rio Cinema' },
             metadata: { bookingId, reservationPaymentAttemptId: attemptId },
             expires_at: checkoutExpiresAt,

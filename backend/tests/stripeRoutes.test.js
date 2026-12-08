@@ -70,6 +70,7 @@ const paymentModel = {
             seatIds: booking.seatIds,
             amountCents: 1250,
             ticketPrices: booking.seatIds.map(() => 1250),
+            childTickets: booking.seatIds.map((seat) => (booking.childSeatIds || []).includes(seat)),
         };
     },
     async attachCheckoutSession(bookingId, sessionId) {
@@ -183,6 +184,7 @@ test('ordinary checkout stores child choices and mixed ticket prices', async () 
         checkoutExpiresAt: 1800000000,
     });
     assert.deepEqual(booking.ticketPrices, [1438, 719]);
+    assert.deepEqual(booking.childTickets, [false, true]);
     assert.equal(booking.totalAmountCents, 2157);
     const inserts = modelCalls.filter((call) => call.sql?.startsWith('INSERT INTO reservations'));
     assert.deepEqual(inserts.map((call) => [call.params[0], call.params[5]]), [[2, false], [18, true]]);
@@ -212,6 +214,7 @@ test('registered checkout reserves and applies the per-ticket loyalty reward', a
             email: 'buyer@example.com', checkoutExpiresAt: 1800000000,
         });
         assert.deepEqual(booking.ticketPrices, [719, 719]);
+        assert.deepEqual(booking.childTickets, [false, true]);
         assert.equal(booking.totalAmountCents, 1438);
         const insert = modelCalls.find((call) => call.sql?.startsWith('INSERT INTO ticket_bookings'));
         assert.deepEqual(insert.params.slice(-2), [true, true]);
@@ -661,13 +664,15 @@ test('starts checkout from a real screening id and persists the generated sessio
             'Content-Type': 'application/json',
             Origin: process.env.FRONTEND_ORIGIN,
         },
-        body: JSON.stringify({ screeningId: 8, seatIds: [1, 2], email: 'buyer@example.com' }),
+        body: JSON.stringify({ screeningId: 8, seatIds: [1, 2], childSeatIds: [2], email: 'buyer@example.com' }),
     });
     assert.equal(checkout.status, 201);
     const result = await checkout.json();
     assert.equal(result.url, 'https://checkout.stripe.test/session');
     assert.equal(checkoutCalls[0].line_items[0].price_data.unit_amount, 1250);
-    assert.equal(checkoutCalls[0].line_items[0].quantity, 2);
+    assert.deepEqual(checkoutCalls[0].line_items.map((item) => [item.price_data.product_data.name, item.quantity]), [
+        ['Example Movie - adult cinema ticket', 1], ['Example Movie - child cinema ticket', 1],
+    ]);
     assert.equal(checkoutCalls[0].branding_settings.display_name, 'Rio Cinema');
     assert.equal(checkoutCalls[0].success_url.startsWith('https://rio.example/success?booking_id='), true);
     assert.equal(pendingBookings[0].userId, null);
@@ -841,7 +846,7 @@ test('uncertain ticket checkout creation retains its booking and returns a refer
         authenticateOptional: (_req, _res, next) => next(),
         model: {
             async createPendingBooking(input) {
-                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250, ticketPrices: input.seatIds.map(() => 1250) };
+                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250, ticketPrices: input.seatIds.map(() => 1250), childTickets: input.seatIds.map(() => false) };
             },
             async cancelBooking() { cancelled = true; },
         },
@@ -876,7 +881,7 @@ test('database failure after Stripe creates a checkout never releases its seats'
         authenticateOptional: (_req, _res, next) => next(),
         model: {
             async createPendingBooking(input) {
-                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250, ticketPrices: input.seatIds.map(() => 1250) };
+                return { id: input.id, title: 'Movie', seatIds: input.seatIds, amountCents: 1250, ticketPrices: input.seatIds.map(() => 1250), childTickets: input.seatIds.map(() => false) };
             },
             async cancelBooking() { cancelled = true; },
         },

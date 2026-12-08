@@ -50,18 +50,25 @@ function normalizeChildSeats(seatIds, childSeatIds) {
     return [...childSeatIds].sort((a, b) => a - b);
 }
 
-function ticketLineItems(title, prices) {
+function ticketLineItems(title, prices, childTickets) {
     if (typeof title !== 'string' || !title.trim() ||
         !Array.isArray(prices) || prices.length === 0 ||
-        prices.some((price) => !Number.isSafeInteger(price) || price < 0)) {
+        prices.some((price) => !Number.isSafeInteger(price) || price < 0) ||
+        !Array.isArray(childTickets) || childTickets.length !== prices.length ||
+        childTickets.some((isChild) => typeof isChild !== 'boolean')) {
         throw invalidPricing('Ticket prices cannot be prepared for checkout.');
     }
     const counts = new Map();
-    for (const price of prices) counts.set(price, (counts.get(price) || 0) + 1);
-    return [...counts].map(([price, quantity]) => ({
+    prices.forEach((price, index) => {
+        const key = `${price}:${childTickets[index]}`;
+        const item = counts.get(key);
+        if (item) item.quantity += 1;
+        else counts.set(key, { price, isChild: childTickets[index], quantity: 1 });
+    });
+    return [...counts.values()].map(({ price, isChild, quantity }) => ({
         price_data: {
             currency: 'eur',
-            product_data: { name: `${title} - cinema ticket` },
+            product_data: { name: `${title} - ${isChild ? 'child' : 'adult'} cinema ticket` },
             unit_amount: price,
         },
         quantity,

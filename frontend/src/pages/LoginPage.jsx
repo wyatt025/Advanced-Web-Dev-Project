@@ -4,7 +4,7 @@ import { getCurrentSession, login, register } from '../api/authApi'
 import { usernamePattern } from '../utils/usernamePattern.js'
 import './LoginPage.css'
 
-function LoginPage({ onSessionChange }) {
+function LoginPage({ onSessionChange, getReturnToMovieId }) {
   const [mode, setMode] = useState('login')
   const [showPassword, setShowPassword] = useState(false)
   const [status, setStatus] = useState('')
@@ -45,7 +45,9 @@ function LoginPage({ onSessionChange }) {
         throw new Error('Authentication succeeded, but the session could not be established.')
       }
       onSessionChange(session);
-      navigate(session.role === 'admin' ? '/admin' : session.role === 'employee' ? '/employee' : '/')
+      const returnToMovieId = getReturnToMovieId?.()
+      navigate(session.role === 'admin' ? '/admin' : session.role === 'employee' ? '/employee' :
+        returnToMovieId ? `/movies/${encodeURIComponent(returnToMovieId)}/tickets` : '/')
     } catch (error) {
       setStatus(error.message || 'Login failed. Please try again.')
     } finally {

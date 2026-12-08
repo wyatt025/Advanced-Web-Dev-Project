@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { getCurrentSession } from './api/authApi.js'
+import { releaseSelection } from './api/seatSelectionApi.js'
+import { selectionHoldsEnabled } from './utils/selectionHoldsEnabled.js'
+import { clearTicketSelection } from './utils/ticketSelectionMemory.js'
+import { selectionNavigation } from './utils/selectionNavigation.js'
 import './App.css'
 import Sidebar from './components/Sidebar.jsx'
 import NavBar from './components/NavBar.jsx'
@@ -25,6 +29,36 @@ function App() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState(null);
   const sessionVersion = useRef(0);
+  const activeSelectionMovie = useRef(null)
+  const holdsEnabled = selectionHoldsEnabled(import.meta.env.VITE_SEAT_SELECTION_HOLDS_ENABLED)
+
+  useEffect(() => {
+    const { activeMovie, releaseMovie } = selectionNavigation(activeSelectionMovie.current, pathname)
+    if (releaseMovie) {
+      clearTicketSelection(releaseMovie)
+      if (holdsEnabled) releaseSelection(releaseMovie).catch((error) => console.error('Could not release seat selection:', error.message))
+    }
+    activeSelectionMovie.current = activeMovie
+  }, [pathname, holdsEnabled])
+
+  useEffect(() => {
+    function releaseOnPageHide() {
+      const movieId = activeSelectionMovie.current
+      if (movieId) {
+        clearTicketSelection(movieId)
+        if (holdsEnabled) releaseSelection(movieId).catch((error) => console.error('Could not release seat selection:', error.message))
+      }
+    }
+    function restoreAfterPageHide(event) {
+      if (event.persisted && activeSelectionMovie.current) window.location.reload()
+    }
+    window.addEventListener('pagehide', releaseOnPageHide)
+    window.addEventListener('pageshow', restoreAfterPageHide)
+    return () => {
+      window.removeEventListener('pagehide', releaseOnPageHide)
+      window.removeEventListener('pageshow', restoreAfterPageHide)
+    }
+  }, [holdsEnabled])
 
   function updateSession(nextSession) {
     sessionVersion.current += 1
@@ -94,7 +128,7 @@ function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/movies/:movieId/tickets" element={
-              <TicketPage session={session} sessionLoading={sessionLoading} sessionError={sessionError} onSessionChange={updateSession} />
+              <TicketPage key={pathname} session={session} sessionLoading={sessionLoading} sessionError={sessionError} onSessionChange={updateSession} />
             } />
             <Route path="/movies/:movieId" element={<MoviePage />} />
             <Route path="/about" element={<AboutPage />} />
@@ -102,7 +136,7 @@ function App() {
             <Route path="/movies" element={<HomePage />} />
             <Route path="/success" element={<Success />} />
             <Route path="/cancel" element={<Cancel />} />
-            <Route path="/login" element={<LoginPage onSessionChange={updateSession} />} />
+            <Route path="/login" element={<LoginPage onSessionChange={updateSession} getReturnToMovieId={() => activeSelectionMovie.current} />} />
             <Route path="/admin/*" element={
               <AdminRoute
                 session={session}

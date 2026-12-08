@@ -144,6 +144,7 @@ const paymentModel = {
                 seatIds: seats,
                 amountCents,
                 ticketPrices: prices,
+                childTickets: seats.map((seat) => childSeats.has(seat)),
                 totalAmountCents,
             };
         }, `riocinemadb:screening:${screeningId}`).catch((error) => {
