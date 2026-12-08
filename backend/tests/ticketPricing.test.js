@@ -61,7 +61,7 @@ test('validates child ticket choices against selected seats, including wheelchai
 
 test('groups mixed ticket prices into line items without changing the order total', () => {
     const prices = [1150, 575, 1150, 575, 288];
-    const items = ticketLineItems('Movie', prices);
+    const items = ticketLineItems('Movie', prices, [false, true, false, true, true]);
     assert.deepEqual(items.map((item) => [item.price_data.unit_amount, item.quantity]), [
         [1150, 2], [575, 2], [288, 1],
     ]);
@@ -69,9 +69,10 @@ test('groups mixed ticket prices into line items without changing the order tota
         prices.reduce((sum, value) => sum + value, 0));
     assert.ok(items.every((item) => item.price_data.currency === 'eur'));
     for (const invalid of [[], [-1], [1.5], ['100']]) {
-        assert.throws(() => ticketLineItems('Movie', invalid), { code: 'INVALID_TICKET_PRICING' });
+        assert.throws(() => ticketLineItems('Movie', invalid, []), { code: 'INVALID_TICKET_PRICING' });
     }
-    assert.throws(() => ticketLineItems('', [100]), { code: 'INVALID_TICKET_PRICING' });
+    assert.throws(() => ticketLineItems('', [100], [false]), { code: 'INVALID_TICKET_PRICING' });
+    assert.throws(() => ticketLineItems('Movie', [100], []), { code: 'INVALID_TICKET_PRICING' });
 });
 
 test('checkout line items preserve prices after both discounts and per-ticket rounding', () => {
@@ -81,8 +82,11 @@ test('checkout line items preserve prices after both discounts and per-ticket ro
         childTickets: [false, true, true],
         loyaltyDiscountCount: 1,
     });
-    const items = ticketLineItems('Movie', result.prices);
+    const items = ticketLineItems('Movie', result.prices, [false, true, true]);
     assert.deepEqual(result.prices, [719, 719, 719]);
     assert.equal(result.totalCents, 2157);
     assert.equal(items.reduce((sum, item) => sum + item.price_data.unit_amount * item.quantity, 0), 2157);
+    assert.deepEqual(items.map((item) => [item.price_data.product_data.name, item.quantity]), [
+        ['Movie - adult cinema ticket', 1], ['Movie - child cinema ticket', 2],
+    ]);
 });

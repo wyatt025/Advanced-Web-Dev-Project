@@ -156,10 +156,11 @@ the feature, set both flags to `false` and rebuild the frontend. The frontend
 and backend flags must match: enabling
 only one breaks seat selection or checkout. When enabled, checkout and
 reservation requests require a selection-session ID and secret and transfer
-the held seats within their booking transaction. Reloading a ticket page in
-the same tab restores its session and original deadline. Leaving through the
-movie link cancels the hold; other departures leave seats held until the
-15-minute expiry. Expired and consumed session rows currently require periodic
+the held seats within their booking transaction. Refreshing or leaving the
+ticket page cancels the selection; navigating to login preserves it and its
+original deadline for a return to the same movie. The browser requests
+cancellation on page exit; if that request cannot reach the server, the hold
+expires after 15 minutes. Expired and consumed session rows currently require periodic
 database cleanup. This migration alone does not enable the timer.
 New ordinary ticket checkout holds remain active until Stripe confirms payment
 or expiry; unresolved sessions need staff reconciliation. See the backend

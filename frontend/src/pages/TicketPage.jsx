@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getLoyaltyProgress, startCheckout } from '../api/paymentApi.js'
 import { createReservation } from '../api/reservationApi.js'
-import { cancelSelection, forgetSelection, loadSelection, updateSelection } from '../api/seatSelectionApi.js'
+import { forgetSelection, loadSelection, updateSelection } from '../api/seatSelectionApi.js'
 import { getMovie } from '../api/moviesApi.js'
 import BuyTickets from './BuyTickets.jsx'
 import TicketNoticeDialog from '../components/TicketNoticeDialog.jsx'
+import ConfirmationDialog from '../admin/components/ConfirmationDialog.jsx'
 import WheelchairSpaces from '../components/WheelchairSpaces.jsx'
-import { confirmWheelchairSelection, hasAvailableSeat, regularSeats, MAX_CUSTOMER_SEATS, toggleCustomerSeat, leavesSeatGap } from '../utils/screeningAvailability.js'
+import { hasAvailableSeat, regularSeats, MAX_CUSTOMER_SEATS, toggleCustomerSeat, leavesSeatGap } from '../utils/screeningAvailability.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { formatSelectionTime, selectionDeadline } from '../utils/selectionTimer.js'
 import { selectionHoldsEnabled as isSelectionHoldsEnabled } from '../utils/selectionHoldsEnabled.js'
 import { childSeatsForCount } from '../utils/childTicketSelection.js'
+import { getTicketSelection, rememberTicketSelection } from '../utils/ticketSelectionMemory.js'
 import './TicketPage.css'
 
 const seatsPerRow = 10
@@ -42,14 +44,15 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   const navigate = useNavigate()
   const requestKey = movieId
   const [movieResult, setMovieResult] = useState(null)
-  const [booking, setBooking] = useState(null)
-  const [childSelection, setChildSelection] = useState({ key: requestKey, count: 0 })
+  const [booking, setBooking] = useState(() => getTicketSelection(requestKey)?.booking || null)
+  const [childSelection, setChildSelection] = useState(() => getTicketSelection(requestKey)?.childSelection || { key: requestKey, count: 0 })
   const [loyaltyResult, setLoyaltyResult] = useState(null)
   const [email, setEmail] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
   const [isCheckingOut, setIsCheckingOut] = useState(false)
   const [reservationCreatedFor, setReservationCreatedFor] = useState(null)
   const [gapWarning, setGapWarning] = useState(false)
+  const [wheelchairSeat, setWheelchairSeat] = useState(null)
   const [selection, setSelection] = useState(null)
   const [selectionError, setSelectionError] = useState('')
   const [timedOut, setTimedOut] = useState(false)
@@ -70,6 +73,9 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   const selectedSeats = currentBooking.seats
   const selectedChildCount = Math.min(childSelection.key === requestKey ? childSelection.count : 0, selectedSeats.length)
   const childSeatIds = childSeatsForCount(selectedSeats, selectedChildCount)
+  useEffect(() => {
+    if (booking?.key === requestKey) rememberTicketSelection(requestKey, { booking, childSelection })
+  }, [booking, childSelection, requestKey])
   useEffect(() => {
     if (!session) return
     const controller = new AbortController()
@@ -120,7 +126,8 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   useEffect(() => {
     const controller = new AbortController()
 
-    getMovie(movieId, controller.signal)
+    const ready = selectionHoldsEnabled ? loadSelection(movieId) : Promise.resolve()
+    ready.then(() => getMovie(movieId, controller.signal))
       .then((loadedMovie) => setMovieResult({ key: requestKey, movie: loadedMovie }))
       .catch((error) => {
         if (!controller.signal.aborted) {
@@ -370,15 +377,15 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
         Time remaining: {formatSelectionTime(selection.deadline, now)}
       </div>}
       {gapWarning && leavesSeatGap(regularSelection) && <SeatGapNotice onDismiss={() => setGapWarning(false)} />}
+      {wheelchairSeat !== null && <ConfirmationDialog confirmation={{
+        kind: 'confirm',
+        title: 'Wheelchair space',
+        message: 'Please confirm that you or someone in your booking needs a wheelchair space.',
+        onConfirm: () => toggleSeat(wheelchairSeat),
+      }} onDismiss={() => setWheelchairSeat(null)} />}
       <Link
         className="ticket-page__back"
         to={`/movies/${movie.id}`}
-        onClick={() => {
-          if (selectionHoldsEnabled) {
-            cancelSelection(selection).catch((error) => console.error('Could not release seat selection:', error.message))
-            forgetSelection(movieId)
-          }
-        }}
       >
         Back to {movie.title}
       </Link>
@@ -485,9 +492,8 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
         <WheelchairSpaces screening={selectedScreening} selected={selectedSeats}
           disabled={holdUpdating || isCheckingOut}
           onToggle={(seat) => {
-            if (confirmWheelchairSelection(selectedSeats.includes(seat), window.confirm.bind(window))) {
-              toggleSeat(seat)
-            }
+            if (selectedSeats.includes(seat)) toggleSeat(seat)
+            else setWheelchairSeat(seat)
           }} />
         <div className="ticket-screen" aria-label="Screen at the front of the auditorium">
           <span>SCREEN</span>

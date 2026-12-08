@@ -72,7 +72,7 @@ function createStripeRouter({
             mode: 'payment',
             customer_email: email,
             client_reference_id: booking.id,
-            line_items: ticketLineItems(booking.title, booking.ticketPrices),
+            line_items: ticketLineItems(booking.title, booking.ticketPrices, booking.childTickets),
             branding_settings: { display_name: 'Rio Cinema' },
             metadata: { bookingId: booking.id, ticketCheckoutRecovery: '1' },
             expires_at: checkoutExpiresAt,

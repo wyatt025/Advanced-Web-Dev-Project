@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import '../AdminDashboard.css'
 
 export default function ConfirmationDialog({ confirmation, onDismiss }) {
   const dialog = useRef(null)
