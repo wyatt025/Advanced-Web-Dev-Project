@@ -5,7 +5,7 @@
   box-sizing: border-box;
   text-align: left;
 }
-.private-screening h1 { color: var(--gold); }
+.private-screening h1 { color: var(--gold); line-height: 1.15; }
 .private-screening__form { display: grid; gap: 14px; margin-top: 24px; }
 .private-screening__form label { display: grid; gap: 6px; color: var(--text-h); }
 .private-screening__form input, .private-screening__form select {

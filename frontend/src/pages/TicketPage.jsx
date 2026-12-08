@@ -7,14 +7,36 @@ import { getMovie } from '../api/moviesApi.js'
 import BuyTickets from './BuyTickets.jsx'
 import TicketNoticeDialog from '../components/TicketNoticeDialog.jsx'
 import WheelchairSpaces from '../components/WheelchairSpaces.jsx'
-import { confirmWheelchairSelection, formatSeat, hasAvailableSeat, regularSeats, MAX_CUSTOMER_SEATS, toggleCustomerSeat, leavesSeatGap } from '../utils/screeningAvailability.js'
+import { confirmWheelchairSelection, hasAvailableSeat, regularSeats, MAX_CUSTOMER_SEATS, toggleCustomerSeat, leavesSeatGap } from '../utils/screeningAvailability.js'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { formatSelectionTime, selectionDeadline } from '../utils/selectionTimer.js'
 import { selectionHoldsEnabled as isSelectionHoldsEnabled } from '../utils/selectionHoldsEnabled.js'
+import { childSeatsForCount } from '../utils/childTicketSelection.js'
 import './TicketPage.css'
 
 const seatsPerRow = 10
 const selectionHoldsEnabled = isSelectionHoldsEnabled(import.meta.env.VITE_SEAT_SELECTION_HOLDS_ENABLED)
+
+export function ChildTicketSelection({ seatCount, childCount, onChange, disabled }) {
+  return <section className="ticket-panel ticket-children" aria-labelledby="child-tickets-title">
+    <h2 id="child-tickets-title">Child tickets (age 12 or under)</h2>
+    <label htmlFor="child-ticket-count">Number of child tickets</label>
+    <select id="child-ticket-count" value={childCount} disabled={disabled}
+      onChange={(event) => onChange(Number(event.target.value))}>
+      {Array.from({ length: seatCount + 1 }, (_, count) => <option key={count} value={count}>{count}</option>)}
+    </select>
+    <p>The cinema may check age.</p>
+    <p>Child tickets are assigned automatically in seat-number order.</p>
+  </section>
+}
+
+export function SeatGapNotice({ onDismiss }) {
+  return <aside className="ticket-gap-notice" aria-label="Seat selection request">
+    <div role="status"><strong>Seat selection request</strong>
+      <p>To avoid inconvenience, please select adjacent seats in the same row.</p></div>
+    <button type="button" onClick={onDismiss}>Dismiss</button>
+  </aside>
+}
 
 function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) {
   const { movieId } = useParams()
@@ -22,7 +44,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   const requestKey = movieId
   const [movieResult, setMovieResult] = useState(null)
   const [booking, setBooking] = useState(null)
-  const [childSeats, setChildSeats] = useState([])
+  const [childSelection, setChildSelection] = useState({ key: requestKey, count: 0 })
   const [loyaltyResult, setLoyaltyResult] = useState(null)
   const [email, setEmail] = useState('')
   const [checkoutError, setCheckoutError] = useState('')
@@ -47,6 +69,8 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
   const selectedCinemaId = currentBooking.cinemaId
   const selectedScreeningId = currentBooking.screeningId
   const selectedSeats = currentBooking.seats
+  const selectedChildCount = Math.min(childSelection.key === requestKey ? childSelection.count : 0, selectedSeats.length)
+  const childSeatIds = childSeatsForCount(selectedSeats, selectedChildCount)
   useEffect(() => {
     if (!session) return
     const controller = new AbortController()
@@ -206,7 +230,9 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
       if (!leavesSeatGap(regularSelection) && leavesSeatGap(nextRegularSeats)) setGapWarning(true)
       if (!leavesSeatGap(nextRegularSeats)) setGapWarning(false)
       setBooking({ key: requestKey, cinemaId: selectedCinemaId, screeningId: selectedScreeningId, seats: nextSeats })
-      setChildSeats((current) => current.filter((item) => nextSeats.includes(item)))
+      setChildSelection((current) => ({
+        key: requestKey, count: Math.min(current.key === requestKey ? current.count : 0, nextSeats.length),
+      }))
     } catch (error) {
       if (error.code === 'SELECTION_EXPIRED') setTimedOut(true)
       else setSelectionError(`${error.message} Reload the page to check your held seats.`)
@@ -228,7 +254,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
       }
       setGapWarning(false)
       setBooking({ key: requestKey, cinemaId, screeningId, seats: [] })
-      setChildSeats([])
+      setChildSelection({ key: requestKey, count: 0 })
     } catch (error) {
       if (error.code === 'SELECTION_EXPIRED') setTimedOut(true)
       else setSelectionError(`${error.message} Reload the page to check your held seats.`)
@@ -247,7 +273,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
       const checkoutRequest = {
         screeningId: Number(selectedScreening.id),
         seatIds: selectedSeats,
-        childSeatIds: selectedSeats.filter((seat) => childSeats.includes(seat)),
+        childSeatIds,
       }
       if (session) {
         checkoutRequest.expectsAuthenticatedSession = true
@@ -273,7 +299,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
         setCheckoutError(error.message || 'Could not start checkout.')
       }
       if (error.status === 409 && !['ACTIVE_CUSTOMER_BOOKING', 'LOYALTY_CONFLICT'].includes(error.code)) {
-        setChildSeats([])
+        setChildSelection({ key: requestKey, count: 0 })
         setBooking({
           key: requestKey,
           cinemaId: selectedCinemaId,
@@ -298,7 +324,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
     setIsCheckingOut(true)
     try {
       await createReservation(Number(selectedScreening.id), selectedSeats, selectionHoldsEnabled ? selection : null,
-        selectedSeats.filter((seat) => childSeats.includes(seat)))
+        childSeatIds)
       if (selectionHoldsEnabled) forgetSelection(movieId)
       setReservationCreatedFor(requestKey)
     } catch (error) {
@@ -321,7 +347,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
           const latestMovie = await getMovie(movieId)
           setMovieResult({ key: requestKey, movie: latestMovie })
           setBooking({ key: requestKey, cinemaId: selectedCinemaId, screeningId: selectedScreeningId, seats: [] })
-          setChildSeats([])
+          setChildSelection({ key: requestKey, count: 0 })
         } catch (refreshError) {
           setCheckoutError(`${error.message} Could not refresh seat availability: ${refreshError.message}`)
         }
@@ -344,11 +370,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
       {selectionHoldsEnabled && <div className="ticket-selection-timer" role="timer">
         Time remaining: {formatSelectionTime(selection.deadline, now)}
       </div>}
-      {gapWarning && leavesSeatGap(regularSelection) && <TicketNoticeDialog
-        title="Seat selection request"
-        message="To avoid inconvenience, please select adjacent seats in the same row."
-        onDismiss={() => setGapWarning(false)}
-      />}
+      {gapWarning && leavesSeatGap(regularSelection) && <SeatGapNotice onDismiss={() => setGapWarning(false)} />}
       <Link
         className="ticket-page__back"
         to={`/movies/${movie.id}`}
@@ -362,8 +384,11 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
         Back to {movie.title}
       </Link>
       <header className="ticket-page__heading">
-        <h1>{movie.title}</h1>
-        {movie.genre && <p>{movie.genre}</p>}
+        <div>
+          <h1>{movie.title}</h1>
+          {movie.genre && <p>{movie.genre}</p>}
+        </div>
+        <p className="ticket-page__seat-limit">Maximum {MAX_CUSTOMER_SEATS} seats per checkout or reservation.</p>
       </header>
 
       <section className="ticket-panel" aria-labelledby="cinema-title">
@@ -476,38 +501,17 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
       </section>
       )}
 
-      <footer className="ticket-summary">
-        <div className="ticket-summary__selection" aria-live="polite">
-          <strong>
-            {selectedSeats.length
-              ? `${selectedSeats.length} ${selectedSeats.length === 1 ? 'seat' : 'seats'} selected`
-              : 'No seats selected'}
-          </strong>
-          <span>
-            {selectedScreening
-              ? formatScreeningDate(selectedScreening.date)
-              : 'Choose a screening time'}
-            {selectedSeats.length ? ` · ${selectedSeats.map((seat) => formatSeat(seat, selectedScreening)).join(', ')}` : ''}
-          </span>
-          <span>Seats are held for a limited time after you continue to checkout.</span>
-          <span>Maximum {MAX_CUSTOMER_SEATS} seats per checkout or reservation.</span>
-          {selectedSeats.length > 0 && <fieldset disabled={isCheckingOut || holdUpdating}>
-            <legend>Child tickets (age 12 or under)</legend>
-            <p>Select each eligible seat. The cinema may check age.</p>
-            {selectedSeats.map((seat) => <label key={seat}>
-              <input type="checkbox" checked={childSeats.includes(seat)}
-                onChange={(event) => setChildSeats((current) => event.target.checked
-                  ? [...current, seat] : current.filter((item) => item !== seat))} />
-              {formatSeat(seat, selectedScreening)}
-            </label>)}
-          </fieldset>}
-        </div>
+      {selectedSeats.length > 0 && <ChildTicketSelection seatCount={selectedSeats.length} childCount={selectedChildCount}
+        disabled={isCheckingOut || holdUpdating} onChange={(count) => setChildSelection({ key: requestKey, count })} />}
+
         <BuyTickets
           screening={selectedScreening}
+          cinema={cinemas.find(([id]) => String(id) === selectedCinemaId)?.[1]}
+          seats={selectedSeats}
           ticketPrice={movie.price}
           isNewMovie={movie.isNewMovie}
           seatCount={selectedSeats.length}
-          childCount={selectedSeats.filter((seat) => childSeats.includes(seat)).length}
+          childCount={selectedChildCount}
           loyaltyPaidTickets={session && loyaltyResult?.session === session ? loyaltyResult.loyalty?.paidTickets : null}
           email={session?.email || email}
           onEmailChange={setEmail}
@@ -515,16 +519,10 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
           accountLoading={sessionLoading || Boolean(session && loyaltyResult?.session !== session)}
           accountError={sessionError || (session && loyaltyResult?.session === session ? loyaltyResult.error : '')}
           onCheckout={handleCheckout}
+          onReserve={session && !sessionLoading && !sessionError ? handleReserve : null}
           isCheckingOut={isCheckingOut || holdUpdating}
           error={checkoutError}
         />
-        {session && !sessionLoading && !sessionError && <div>
-          <button type="button" className="ticket-summary__continue"
-            disabled={!selectedScreening || !selectedSeats.length || isCheckingOut || holdUpdating}
-            onClick={handleReserve}>Reserve without paying</button>
-          <p>Reservations must be paid before two hours prior to the screening.</p>
-        </div>}
-      </footer>
     </main>
   )
 }
