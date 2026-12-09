@@ -1,11 +1,19 @@
+import { useEffect } from 'react'
 import TicketReceiptQr from './TicketReceiptQr.jsx'
 import { formatScreeningDate } from '../utils/screeningDates.js'
 import { formatSeat } from '../utils/screeningAvailability.js'
 import '../pages/PaymentPages.css'
 
 export default function UserTicketDetails({ ticket, onBack, onPrint, onDownload }) {
+  useEffect(() => {
+    const closeOnEscape = (event) => { if (event.key === 'Escape') onBack() }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [onBack])
+
   return (
-    <article className="payment-receipt" aria-labelledby="user-ticket-receipt-title">
+    <div className="user-ticket-modal" onClick={(event) => { if (event.target === event.currentTarget) onBack() }}>
+    <article className="payment-receipt user-ticket-modal__receipt" role="dialog" aria-modal="true" aria-labelledby="user-ticket-receipt-title">
       <p className="payment-receipt__status __success">
         <span aria-hidden="true">✓</span>
         Ticket confirmed
@@ -35,10 +43,11 @@ export default function UserTicketDetails({ ticket, onBack, onPrint, onDownload 
       <TicketReceiptQr bookingId={ticket.id} movieRating={ticket.movieRating} />
 
       <div className="user-ticket-actions">
-        <button type="button" className="admin-action" onClick={onBack}>Back to tickets</button>
+        <button type="button" className="admin-action" onClick={onBack}>Close</button>
         <button type="button" className="admin-action" onClick={onPrint}>Print ticket</button>
         <button type="button" className="admin-action admin-action--gold" onClick={() => onDownload(ticket)}>Download receipt</button>
       </div>
     </article>
+    </div>
   )
 }

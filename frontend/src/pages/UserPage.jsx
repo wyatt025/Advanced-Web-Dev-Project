@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getRegisteredProfile } from '../api/authApi.js'
 import {
   getReservations,
@@ -153,6 +153,7 @@ function UserPage() {
       setPaymentAction('')
     }
   }
+  const closeTicket = useCallback(() => setSelectedTicketId(null), [])
   function handlePrintTicket() {
     window.print()
   }
@@ -203,10 +204,7 @@ function UserPage() {
             {profile.tickets.length === 0 ? (
               <p className="user-page__placeholder">You have no purchased tickets yet.</p>
             ) : (
-              selectedTicket ? (
-                <UserTicketDetails ticket={selectedTicket} onBack={() => setSelectedTicketId(null)}
-                  onPrint={handlePrintTicket} onDownload={handleDownloadTicket} />
-              ) : <div className="user-ticket-list">
+              <div className="user-ticket-list">
                 {profile.tickets.map((ticket) => (
                   <article className="user-ticket" key={ticket.id}>
                     <div className="user-ticket__movie">
@@ -227,6 +225,8 @@ function UserPage() {
               </div>
             )}
           </section>
+          {selectedTicket && <UserTicketDetails ticket={selectedTicket} onBack={closeTicket}
+            onPrint={handlePrintTicket} onDownload={handleDownloadTicket} />}
           <section className="user-panel" aria-labelledby="user-reservations-title">
             <div className="user-panel__heading">
               <h2 id="user-reservations-title">My reservations</h2>
