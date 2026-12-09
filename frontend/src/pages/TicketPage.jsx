@@ -381,6 +381,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
         kind: 'confirm',
         title: 'Wheelchair space',
         message: 'Please confirm that you or someone in your booking needs a wheelchair space.',
+        confirmLabel: 'Okay', cancelLabel: 'Cancel', confirmStyle: 'gold',
         onConfirm: () => toggleSeat(wheelchairSeat),
       }} onDismiss={() => setWheelchairSeat(null)} />}
       <Link

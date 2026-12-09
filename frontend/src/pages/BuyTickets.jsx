@@ -28,9 +28,9 @@ export default function BuyTickets({
   const validPrice = Number.isSafeInteger(totalCents) && totalCents >= 0;
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const date = screening ? screeningDateParts(screening.date) : null
-  const total = seatCount > 0 && validPrice
-    ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(totalCents / 100)
-    : null
+  const total = seatCount === 0 || validPrice
+    ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(seatCount === 0 ? 0 : totalCents / 100)
+    : 'Unavailable'
 
   return (
     <footer className="ticket-summary">
@@ -42,7 +42,7 @@ export default function BuyTickets({
           <div><dt>Seats:</dt><dd>{seats.length ? seats.map((seat) => formatSeat(seat, screening)).join(', ') : 'None'}</dd></div>
           <div><dt>Child tickets:</dt><dd>{childCount}</dd></div>
         </dl>
-        <h3 className="ticket-summary__total">Total: {total || 'Select seats to see the total'}</h3>
+        <h3 className="ticket-summary__total">Total: <span>{total}</span></h3>
         {isNewMovie && <p>Includes the 15% new-movie increase.</p>}
         {rewards > 0 && <p>Includes a 50% loyalty discount on {rewards} {rewards === 1 ? 'ticket' : 'tickets'}.</p>}
       </div>

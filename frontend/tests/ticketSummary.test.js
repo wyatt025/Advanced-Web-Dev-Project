@@ -31,6 +31,16 @@ test('ticket summary, child count, and gap notice render the requested controls'
     assert.ok(summary.includes(text), text)
   }
   assert.ok(summary.indexOf('ticket-summary__selection') < summary.indexOf('ticket-summary__purchase'))
+  assert.ok(summary.includes('ticket-summary__total">Total: <span>'))
+  const empty = renderToStaticMarkup(React.createElement(BuyTickets, {
+    seatCount: 0, childCount: 0, loyaltyPaidTickets: null, email: '', needsEmail: true,
+  }))
+  const zero = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(0)
+  assert.ok(empty.includes(`ticket-summary__total">Total: <span>${zero}</span>`))
+  const invalid = renderToStaticMarkup(React.createElement(BuyTickets, {
+    seatCount: 1, childCount: 0, ticketPrice: '', loyaltyPaidTickets: null, email: '', needsEmail: true,
+  }))
+  assert.ok(invalid.includes('ticket-summary__total">Total: <span>Unavailable</span>'))
   assert.ok(!summary.includes('seats selected'))
   assert.ok(!summary.includes('Seats are held for a limited time after you continue to checkout.'))
   assert.ok(summary.indexOf('Continue to payment') < summary.indexOf('The final price is confirmed'))

@@ -455,6 +455,10 @@
   font-size: 16px;
 }
 
+.ticket-summary__total span {
+  color: var(--text-h);
+}
+
 .ticket-summary__continue {
   min-height: 44px;
   padding: 0 18px;

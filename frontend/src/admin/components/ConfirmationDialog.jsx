@@ -38,7 +38,7 @@ export default function ConfirmationDialog({ confirmation, onDismiss }) {
       <div className="admin-confirmation__actions">
         <button
           type="button"
-          className={`admin-action admin-action--green${showFinalStep ? '' : ' admin-confirmation__yes'}`}
+          className={`admin-action admin-action--${!showFinalStep && confirmation.confirmStyle === 'gold' ? 'gold' : 'green'}${showFinalStep ? '' : ' admin-confirmation__yes'}`}
           disabled={showFinalStep && text !== confirmText}
           onClick={() => {
             if (needsTypedConfirmation && !showFinalStep) {
@@ -48,9 +48,9 @@ export default function ConfirmationDialog({ confirmation, onDismiss }) {
             onDismiss()
             confirmation.onConfirm()
           }}
-        >{showFinalStep ? 'Confirm' : 'Yes'}</button>
+        >{showFinalStep ? 'Confirm' : confirmation.confirmLabel || 'Yes'}</button>
         <button type="button" className="admin-action admin-action--red" onClick={onDismiss}>
-          {showFinalStep ? 'Cancel' : 'No'}
+          {showFinalStep ? 'Cancel' : confirmation.cancelLabel || 'No'}
         </button>
       </div>
     </dialog>

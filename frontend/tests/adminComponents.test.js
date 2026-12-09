@@ -104,4 +104,12 @@ test('extracted admin components render their existing forms and views', async (
   })
   assert.ok(confirmation.includes('Delete this item?'))
   assert.ok(confirmation.includes('>Yes</button>'))
+  assert.ok(confirmation.includes('>No</button>'))
+  const wheelchairConfirmation = render(ConfirmationDialog, {
+    confirmation: { kind: 'confirm', title: 'Wheelchair space', confirmLabel: 'Okay', cancelLabel: 'Cancel', confirmStyle: 'gold' },
+    onDismiss: noop,
+  })
+  assert.ok(wheelchairConfirmation.includes('admin-action--gold'))
+  assert.ok(wheelchairConfirmation.includes('>Okay</button>'))
+  assert.ok(wheelchairConfirmation.includes('>Cancel</button>'))
 })

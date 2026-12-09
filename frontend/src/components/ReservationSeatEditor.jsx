@@ -41,6 +41,7 @@ export function ReservationSeatMap({ snapshot, seats, saving, onToggle }) {
     {wheelchairSeat !== null && <ConfirmationDialog confirmation={{
       kind: 'confirm', title: 'Wheelchair space',
       message: 'Please confirm that you or someone in your booking needs a wheelchair space.',
+      confirmLabel: 'Okay', cancelLabel: 'Cancel', confirmStyle: 'gold',
       onConfirm: () => onToggle(wheelchairSeat),
     }} onDismiss={() => setWheelchairSeat(null)} />}
     <div className="ticket-screen"><span>SCREEN</span></div>
