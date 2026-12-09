@@ -12,6 +12,7 @@ import { requiresAgeId } from '../utils/ageRating.js'
 import AgeIdNotice from '../components/AgeIdNotice.jsx'
 import { UserReservationDetails, UserReservationList } from '../components/UserReservations.jsx'
 import ReservationSeatEditor from '../components/ReservationSeatEditor.jsx'
+import UserTicketDetails from '../components/UserTicketDetails.jsx'
 import LoyaltyProgress from '../components/LoyaltyProgress.jsx'
 import { formatSeat } from '../utils/screeningAvailability.js'
 import './UserPage.css'
@@ -49,6 +50,8 @@ function UserPage() {
   const [paymentError, setPaymentError] = useState('')
   const [paymentNotice, setPaymentNotice] = useState('')
   const [ticketNotice, setTicketNotice] = useState('')
+  const [selectedTicketId, setSelectedTicketId] = useState(null)
+  const selectedTicket = profile?.tickets.find((item) => item.id === selectedTicketId)
   const selectedReservation = reservations?.find((item) => item.id === selectedReservationId)
 
   useEffect(() => {
@@ -194,13 +197,16 @@ function UserPage() {
           <section className="user-panel" aria-labelledby="user-tickets-title">
             <div className="user-panel__heading">
               <h2 id="user-tickets-title">My tickets</h2>
-              <p>You can print or download a receipt. Ticket purchases are non-refundable.</p>
+              <p>View a ticket to print or download its receipt. Ticket purchases are non-refundable.</p>
             </div>
             {ticketNotice && <p role="status">{ticketNotice}</p>}
             {profile.tickets.length === 0 ? (
               <p className="user-page__placeholder">You have no purchased tickets yet.</p>
             ) : (
-              <div className="user-ticket-list">
+              selectedTicket ? (
+                <UserTicketDetails ticket={selectedTicket} onBack={() => setSelectedTicketId(null)}
+                  onPrint={handlePrintTicket} onDownload={handleDownloadTicket} />
+              ) : <div className="user-ticket-list">
                 {profile.tickets.map((ticket) => (
                   <article className="user-ticket" key={ticket.id}>
                     <div className="user-ticket__movie">
@@ -214,8 +220,7 @@ function UserPage() {
                       <span>€{(ticket.totalAmountCents / 100).toFixed(2)}</span>
                       <span>Paid: {formatScreeningDate(ticket.paidAt)}</span>
                       <AgeIdNotice rating={ticket.movieRating} />
-                      <button type="button" onClick={handlePrintTicket}>Print ticket</button>
-                      <button type="button" onClick={() => handleDownloadTicket(ticket)}>Download receipt</button>
+                      <button type="button" className="admin-action admin-action--gold" onClick={() => setSelectedTicketId(ticket.id)}>View</button>
                     </div>
                   </article>
                 ))}
