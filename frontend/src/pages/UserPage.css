@@ -197,8 +197,36 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
-  margin-top: 20px;
+  margin-top: 16px;
 }
+
+.user-ticket-actions .admin-action:not(.admin-action--gold):hover {
+  color: var(--text-h);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.user-ticket-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+}
+
+.user-ticket-modal__receipt {
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: clamp(16px, 3vh, 28px);
+}
+
+.user-ticket-modal__receipt h1 { margin: 8px 0 4px; font-size: 26px; }
+.user-ticket-modal__receipt .payment-receipt__intro { margin-bottom: 12px; }
+.user-ticket-modal__receipt .payment-receipt__qr { max-width: min(200px, 24vh); margin: 12px auto 0; }
 
 @media (max-width: 900px) {
   .user-reservation-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
