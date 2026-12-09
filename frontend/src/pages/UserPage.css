@@ -166,7 +166,7 @@
 }
 
 .user-ticket__details span,
-.user-ticket__details button {
+.user-ticket__details button:not(.admin-action) {
   padding: 5px 8px;
   border: 1px solid #494034;
   border-radius: 5px;
@@ -176,20 +176,28 @@
   font-size: 10px;
 }
 
-.user-ticket__details button {
+.user-ticket__details button:not(.admin-action) {
   cursor: pointer;
 }
 
-.user-ticket__details button:hover,
-.user-ticket__details button:focus-visible {
+.user-ticket__details button:not(.admin-action):hover,
+.user-ticket__details button:not(.admin-action):focus-visible {
   border-color: var(--gold);
   color: var(--gold);
   outline: none;
 }
 
-.user-ticket__details button:disabled {
+.user-ticket__details button:not(.admin-action):disabled {
   cursor: wait;
   opacity: 0.65;
+}
+
+.user-ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
 }
 
 @media (max-width: 900px) {
