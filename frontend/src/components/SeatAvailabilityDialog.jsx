@@ -27,6 +27,7 @@ export default function SeatAvailabilityDialog({ screening, title, onClose }) {
         <p className="seat-availability__meta">
           {formatScreeningDate(screening.date)} · {screening.cinema} · {screening.auditorium}
         </p>
+        <div className="seat-availability__scroll">
         <div className="ticket-seat-map seat-availability__map" role="group" aria-label="Seat availability">
           {rows.map((rowPosition) => {
             const row = rowPosition >= 13 ? rowPosition + 1 : rowPosition
@@ -47,6 +48,7 @@ export default function SeatAvailabilityDialog({ screening, title, onClose }) {
               </div>
             )
           })}
+        </div>
         </div>
         <WheelchairSpaces screening={screening} />
         <div className="ticket-screen" aria-label="Screen at the front of the auditorium"><span>SCREEN</span></div>

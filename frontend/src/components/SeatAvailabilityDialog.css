@@ -11,8 +11,10 @@
 
 .seat-availability {
   position: relative;
+  display: flex;
+  flex-direction: column;
   max-width: 100%;
-  max-height: 100%;
+  max-height: calc(100vh - 24px);
   box-sizing: border-box;
   padding: 18px 28px 14px;
   overflow: hidden;
@@ -60,7 +62,17 @@
 }
 
 /* One seat size, derived from the viewport height, so the whole map and legend fit without scrolling. */
-.seat-availability { --seat: clamp(12px, calc((100vh - 240px) / 11), 26px); overflow-y: auto; }
+/* Only the seat rows scroll; the header, wheelchair spaces, screen and legend stay in view. */
+.seat-availability { --seat: 24px; }
+.seat-availability > * { flex: none; }
+.seat-availability .seat-availability__scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #75643f transparent;
+}
 .seat-availability .ticket-seat-map { gap: 4px; }
 .seat-availability .ticket-seat-row {
   grid-template-columns: 18px repeat(10, var(--seat)) 18px;
