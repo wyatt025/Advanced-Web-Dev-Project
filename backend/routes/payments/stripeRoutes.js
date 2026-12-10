@@ -132,19 +132,12 @@ function createStripeRouter({
                 if (isPaidEvent && metadata.bookingId) {
                     const booking = await getPaymentModel().getBooking(metadata.bookingId);
                     if (booking) {
-                        // Fall back to Stripe's customer_email if getBooking doesn't include it
-                        if (!booking.customerEmail) {
-                            booking.customerEmail = session.customer_email || session.customer_details?.email;
-                        }
-                        if (!booking.customerName) {
-                            booking.customerName = session.customer_details?.name || 'Customer';
-                        }
-
-                        sendTicketEmail(booking).catch((err) =>
+                        sendTicketEmail(booking, session).catch((err) =>
                             console.error('Failed to send ticket email:', metadata.bookingId, err)
                         );
                     }
                 }
+
 
                 return res.json({ received: true });
             }

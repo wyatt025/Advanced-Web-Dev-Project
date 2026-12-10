@@ -1,37 +1,62 @@
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
 const nodemailer = require('nodemailer');
-// Format
-// {
-//   theaterName: 'RIO CINEMA',
-//   bookingRef: '0b9660c4-a65a-4387-8155-9c7854bf4c69',
-//   date: '9/12/2026, 16:00',
-//   movieTitle: 'Blade Runner 2049',
-//   rating: 'PG-18',
-//   auditorium: 'Auditorium 1',
-//   showtime: '13/12/2026, 18:00',
-//   seats: ['75'],
-//   customerName: 'Teemu',
-//   customerEmail: 'willniko67@gmail.com',
-//   items: [
-//     { desc: 'Adult Ticket - 75', price: 0 },
-//     { desc: 'Adult Ticket - 75', price: 0 },
-//     { desc: 'Adult Ticket - 75', price: 0 },
-//     { desc: 'Adult Ticket - 75', price: 0 },
-//     { desc: 'Adult Ticket - 75', price: 0 },
-//     { desc: 'Adult Ticket - 75', price: 0 }
-//   ],
-//   total: 0
-// };
+
 const transporter = nodemailer.createTransport({
   host: 'smtp.protonmail.ch',
   port: 587,
   secure: false, // STARTTLS on port 587
   auth: {
     user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS, 
+    pass: process.env.SMTP_PASS,
   },
 });
+
+function formatHelsinkiDate(dateInput) {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  if (Number.isNaN(d.getTime())) return String(dateInput || '');
+  return d.toLocaleString('en-GB', {
+    timeZone: 'Europe/Helsinki',
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatBookingForReceipt(raw, session) {
+  // If already formatted with bookingRef, return as-is
+  if (raw && raw.bookingRef && Array.isArray(raw.seats) && Array.isArray(raw.items)) {
+    return raw;
+  }
+
+  const seats = Array.isArray(raw.seatIds) ? raw.seatIds.map(String) : [];
+  const totalEuros = Number(raw.totalAmountCents || 0) / 100;
+  const perSeatPrice = seats.length > 0 ? totalEuros / seats.length : totalEuros;
+
+  const items = seats.length > 0
+    ? seats.map((seat) => ({
+        desc: `Ticket — Seat ${seat}`,
+        price: perSeatPrice,
+      }))
+    : [{ desc: `${raw.movieTitle || 'Cinema'} Ticket`, price: totalEuros }];
+
+  return {
+    theaterName: (raw.cinemaName || 'RIO CINEMA').toUpperCase(),
+    bookingRef: String(raw.id || session?.metadata?.bookingId || ''),
+    date: formatHelsinkiDate(new Date()),
+    movieTitle: raw.movieTitle || 'Movie Ticket',
+    rating: raw.movieRating || 'S',
+    auditorium: raw.auditoriumName || 'Auditorium',
+    showtime: formatHelsinkiDate(raw.screeningDate),
+    seats,
+    customerName: session?.customer_details?.name || 'Customer',
+    customerEmail: session?.customer_email || session?.customer_details?.email,
+    items,
+    total: totalEuros,
+  };
+}
 
 async function generateReceiptBuffer(booking) {
   const qrBuffer = await QRCode.toBuffer(booking.bookingRef, {
@@ -124,7 +149,13 @@ async function generateReceiptBuffer(booking) {
   });
 }
 
-async function sendTicketEmail(booking) {
+async function sendTicketEmail(rawBooking, session) {
+  const booking = formatBookingForReceipt(rawBooking, session);
+  if (!booking.customerEmail) {
+    console.warn(`Skipping ticket email for ${booking.bookingRef}: no customer email found.`);
+    return;
+  }
+
   const pdfBuffer = await generateReceiptBuffer(booking);
 
   await transporter.sendMail({
@@ -144,4 +175,4 @@ async function sendTicketEmail(booking) {
   console.log(`Ticket receipt sent to ${booking.customerEmail}`);
 }
 
-module.exports = { sendTicketEmail }
+module.exports = { sendTicketEmail, formatBookingForReceipt };
