@@ -1,7 +1,28 @@
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
 const nodemailer = require('nodemailer');
-
+// Format
+// {
+//   theaterName: 'RIO CINEMA',
+//   bookingRef: '0b9660c4-a65a-4387-8155-9c7854bf4c69',
+//   date: '9/12/2026, 16:00',
+//   movieTitle: 'Blade Runner 2049',
+//   rating: 'PG-18',
+//   auditorium: 'Auditorium 1',
+//   showtime: '13/12/2026, 18:00',
+//   seats: ['75'],
+//   customerName: 'Teemu',
+//   customerEmail: 'willniko67@gmail.com',
+//   items: [
+//     { desc: 'Adult Ticket - 75', price: 0 },
+//     { desc: 'Adult Ticket - 75', price: 0 },
+//     { desc: 'Adult Ticket - 75', price: 0 },
+//     { desc: 'Adult Ticket - 75', price: 0 },
+//     { desc: 'Adult Ticket - 75', price: 0 },
+//     { desc: 'Adult Ticket - 75', price: 0 }
+//   ],
+//   total: 0
+// };
 const transporter = nodemailer.createTransport({
   host: 'smtp.protonmail.ch',
   port: 587,
