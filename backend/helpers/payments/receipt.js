@@ -43,7 +43,8 @@ function formatBookingForReceipt(raw, session) {
     : [{ desc: `${raw.movieTitle || 'Cinema'} Ticket`, price: totalEuros }];
 
   return {
-    theaterName: (raw.cinemaName || 'RIO CINEMA').toUpperCase(),
+    theaterName: ('RIO CINEMA').toUpperCase(),
+    cinemaName: (raw.cinemaName || '').toUpperCase(),
     bookingRef: String(raw.id || session?.metadata?.bookingId || ''),
     date: formatHelsinkiDate(new Date()),
     movieTitle: raw.movieTitle || 'Movie Ticket',
@@ -79,7 +80,8 @@ async function generateReceiptBuffer(booking) {
 
     const eur = (num) => `€${num.toFixed(2)}`;
 
-    doc.fillColor('#000000').font('Helvetica-Bold').fontSize(20).text(booking.theaterName, 50, 34);
+    doc.fillColor('#000000').font('Helvetica-Bold').fontSize(28).text(booking.theaterName, 50, 34);
+    doc.fillColor('#000000').font('Helvetica-Bold').fontSize(20).text(booking.cinemaName, 50, 58);
     doc.fillColor('#000000').font('Helvetica-Bold').fontSize(15).text('RECEIPT / E-TICKET', 340, 34, { align: 'right', width: 205 });
     doc.fillColor('#000000').font('Helvetica').fontSize(9.5)
       .text(`Order #: ${booking.bookingRef}`, 240, 56, { align: 'right', width: 305 })
