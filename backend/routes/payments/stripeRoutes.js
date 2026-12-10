@@ -94,7 +94,7 @@ function createStripeRouter({
         }
     });
 
-    router.post('/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+        router.post('/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
         if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
             return res.status(503).send('Stripe webhook is not configured.');
         }
@@ -112,7 +112,13 @@ function createStripeRouter({
         }
 
         try {
-            const metadata = event.data && event.data.object && event.data.object.metadata;
+            const session = event.data && event.data.object;
+            const metadata = session && session.metadata;
+            const isPaidEvent = [
+                'checkout.session.completed',
+                'checkout.session.async_payment_succeeded',
+            ].includes(event.type);
+
             if (metadata && metadata.ticketCheckoutRecovery === '1') {
                 if (!['checkout.session.completed', 'checkout.session.expired',
                     'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'].includes(event.type)) {
@@ -121,16 +127,53 @@ function createStripeRouter({
                 await createTicketCheckoutRecoveryService({
                     model: getTicketRecoveryModel(), stripe: getStripeClient(),
                 }).processEvent(event);
+
+                if (isPaidEvent && metadata.bookingId) {
+                    const booking = await getPaymentModel().getBooking(metadata.bookingId);
+                    if (booking) {
+                        // Fall back to Stripe's customer_email if getBooking doesn't include it
+                        if (!booking.customerEmail) {
+                            booking.customerEmail = session.customer_email || session.customer_details?.email;
+                        }
+                        if (!booking.customerName) {
+                            booking.customerName = session.customer_details?.name || 'Customer';
+                        }
+
+                        sendTicketEmail(booking).catch((err) =>
+                            console.error('Failed to send ticket email:', metadata.bookingId, err)
+                        );
+                    }
+                }
+
                 return res.json({ received: true });
             }
+
             if (metadata && metadata.reservationPaymentAttemptId) {
                 if (!['checkout.session.completed', 'checkout.session.expired',
                     'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'].includes(event.type)) {
                     return res.json({ received: true });
                 }
                 await getReservationPaymentService().processEvent(event);
+
+                if (isPaidEvent && metadata.bookingId) {
+                    const booking = await getPaymentModel().getBooking(metadata.bookingId);
+                    if (booking) {
+                        if (!booking.customerEmail) {
+                            booking.customerEmail = session.customer_email || session.customer_details?.email;
+                        }
+                        if (!booking.customerName) {
+                            booking.customerName = session.customer_details?.name || 'Customer';
+                        }
+
+                        sendTicketEmail(booking).catch((err) =>
+                            console.error('Failed to send reservation ticket email:', metadata.bookingId, err)
+                        );
+                    }
+                }
+
                 return res.json({ received: true });
             }
+
             const result = await getPaymentModel().processStripeEvent(event);
             return res.json({ received: true, ...(result.duplicate ? { duplicate: true } : {}) });
         } catch (error) {
@@ -138,6 +181,7 @@ function createStripeRouter({
             return res.status(500).json({ error: 'Could not process Stripe event.' });
         }
     });
+
 
     router.post('/checkout-sessions', originCheck, express.json(), authenticateOptional, async (req, res) => {
         const { screeningId, seatIds, childSeatIds } = req.body || {};

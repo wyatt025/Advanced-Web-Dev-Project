@@ -231,18 +231,6 @@ function LoginPage({ onSessionChange, getReturnToMovieId }) {
                     : 'Log in'}
               <span aria-hidden="true">→</span>
             </button>
-
-            {isVerifyingOtp && (
-              <button
-                type="button"
-                className="account-form__visibility"
-                disabled={isSubmitting}
-                onClick={() => changeMode('register')}
-              >
-                Use a different email
-              </button>
-            )}
-
             <p className="account-form__status" role="status" aria-live="polite">
               {status}
             </p>
