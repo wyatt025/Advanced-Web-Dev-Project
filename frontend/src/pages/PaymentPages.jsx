@@ -6,6 +6,8 @@ import { formatScreeningDate } from '../utils/screeningDates.js';
 import { formatSeat } from '../utils/screeningAvailability.js';
 import './PaymentPages.css';
 
+const FINAL_STATUSES = ['paid', 'expired', 'cancelled'];
+
 function formatAmount(cents) {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(cents / 100);
 }
@@ -19,6 +21,7 @@ export function Success() {
     if (!id) return;
 
     let cancelled = false;
+    let timer;
 
     async function refreshBooking() {
       try {
@@ -26,14 +29,16 @@ export function Success() {
         if (!cancelled) {
           setBooking(loadedBooking);
           setLoadError('');
+          // Paid, expired and cancelled bookings never change again, so stop polling.
+          if (FINAL_STATUSES.includes(loadedBooking?.status)) clearInterval(timer);
         }
       } catch (error) {
         if (!cancelled) setLoadError(error.message || 'Could not check payment status.');
       }
     }
 
+    timer = setInterval(refreshBooking, 2000);
     refreshBooking();
-    const timer = setInterval(refreshBooking, 2000);
     return () => {
       cancelled = true; 
       clearInterval(timer);
