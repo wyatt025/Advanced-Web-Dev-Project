@@ -10,6 +10,7 @@ const { createTicketCheckoutRecoveryService } = require('../../services/ticketCh
 const { selectionFromRequest } = require('../../helpers/payments/selectionRequest');
 const { ticketLineItems } = require('../../helpers/payments/ticketPricing');
 const { progress } = require('../../helpers/payments/loyalty');
+const { sendTicketEmail } = require('../../helpers/payments/receipt');
 
 function createStripeRouter({
     model,
