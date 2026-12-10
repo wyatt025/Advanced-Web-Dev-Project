@@ -8,7 +8,7 @@ import './MoviesPage.css'
 function MoviesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
-  const tab = MOVIE_TABS.some(({ id }) => id === requestedTab) ? requestedTab : 'all'
+  const tab = MOVIE_TABS.some(({ id }) => id === requestedTab) ? requestedTab : MOVIE_TABS[0].id
   const [movies, setMovies] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -45,7 +45,7 @@ function MoviesPage() {
             aria-selected={tab === id}
             aria-controls="movie-tab-panel"
             className={`movie-tabs__tab${tab === id ? ' is-active' : ''}`}
-            onClick={() => setSearchParams(id === 'all' ? {} : { tab: id })}
+            onClick={() => setSearchParams(id === MOVIE_TABS[0].id ? {} : { tab: id })}
           >
             {label}
           </button>

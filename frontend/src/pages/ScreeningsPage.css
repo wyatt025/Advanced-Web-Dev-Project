@@ -16,6 +16,46 @@
   text-align: left;
 }
 
+/* Left-align titles and let the metadata fit four columns (time, date, auditorium, runtime). */
+.screenings-page__panel .admin-screening-list-details > div:first-child {
+  text-align: left;
+}
+
+.screenings-page__panel .admin-screening-list-metadata {
+  justify-self: start;
+  grid-template-columns: repeat(4, max-content);
+  gap: 8px 28px;
+  width: auto;
+}
+
+@media (max-width: 650px) {
+  .screenings-page__panel .admin-screening-list-metadata {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+
+.screenings-page__actions {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.screenings-page__availability {
+  padding: 2px 4px;
+  border: 0;
+  color: #6f6759;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.screenings-page__availability:hover,
+.screenings-page__availability:focus-visible {
+  color: var(--gold);
+  outline: none;
+}
+
 .screenings-page__panel .admin-action {
   text-decoration: none;
 }

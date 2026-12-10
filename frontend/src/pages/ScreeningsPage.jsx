@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import SeatAvailabilityDialog from '../components/SeatAvailabilityDialog.jsx'
 import { getMovies } from '../api/moviesApi.js'
-import { flattenScreenings } from '../utils/movieFilters.js'
+import { flattenScreenings, formatRuntime } from '../utils/movieFilters.js'
 import { screeningDateParts } from '../utils/screeningDates.js'
 import '../admin/AdminDashboard.css'
 import './ScreeningsPage.css'
@@ -11,6 +12,8 @@ function ScreeningsPage() {
   const [query, setQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [seatView, setSeatView] = useState(null)
+  const closeSeatView = useCallback(() => setSeatView(null), [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -57,10 +60,16 @@ function ScreeningsPage() {
                 <li className="admin-movies__row admin-screening-list-row" key={item.id}>
                   <div className="admin-movies__details admin-screening-list-details">
                     <div><strong>{item.title}:</strong> <span>{item.cinema}</span></div>
-                    <div className="admin-screening-list-metadata"><span>{time}</span><span>{date}</span><span>{item.auditorium}</span></div>
+                    <div className="admin-screening-list-metadata">
+                      <span>{time}</span><span>{date}</span><span>{item.auditorium}</span>
+                      {formatRuntime(item.runtimeMinutes) && <span>Runtime: {formatRuntime(item.runtimeMinutes)}</span>}
+                    </div>
                   </div>
-                  <div className="admin-movies__actions">
+                  <div className="admin-movies__actions screenings-page__actions">
                     <Link className="admin-action admin-action--gold" to={`/movies/${item.movieId}/tickets`}>Buy tickets</Link>
+                    <button type="button" className="screenings-page__availability" onClick={() => setSeatView(item)}>
+                      View seat availability
+                    </button>
                   </div>
                 </li>
               )
@@ -68,6 +77,7 @@ function ScreeningsPage() {
           </ul>
         )}
       </section>
+      {seatView && <SeatAvailabilityDialog screening={seatView} title={seatView.title} onClose={closeSeatView} />}
     </main>
   )
 }
