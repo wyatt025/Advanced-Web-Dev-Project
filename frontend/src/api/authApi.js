@@ -33,6 +33,21 @@ export async function register(username, email, password) {
     return data;
 }
 
+export async function verifyRegister(email, otp) {
+  const response = await fetch('/api/auth/register/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ email, otp }),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(data.error || 'Verification failed. Please try again.')
+  }
+  return data
+}
+
+
 export async function logout() {
     const response = await fetch('/api/auth/logout', {
         method: 'POST',
