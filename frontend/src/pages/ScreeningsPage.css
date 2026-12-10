@@ -1,0 +1,21 @@
+.screenings-page {
+  flex: 1;
+  width: 100%;
+  padding: 28px;
+  box-sizing: border-box;
+}
+
+.screenings-page__list {
+  max-height: none;
+  overflow: visible;
+}
+
+.screenings-page__panel h1 {
+  margin: 0 0 18px;
+  color: var(--gold);
+  text-align: left;
+}
+
+.screenings-page__panel .admin-action {
+  text-decoration: none;
+}
