@@ -5,7 +5,9 @@ const poolConfig = {
   database: 'riocinemadb',
   waitForConnections: true,
   connectionLimit: 10,
-  queueLimit: 0
+  queueLimit: 0,
+  // Required for caching_sha2_password over the unencrypted in-cluster connection to the db service.
+  allowPublicKeyRetrieval: true
 };
 
 const pools = {
@@ -15,7 +17,6 @@ const pools = {
     ...poolConfig,
     user: 'app_employee',
     password: process.env.APP_EMPLOYEE_PASS,
-    allowPublicKeyRetrieval: true,
   }),
   admin: mysql.createPool({ ...poolConfig, user: 'app_admin', password: process.env.APP_ADMIN_PASS}),
   auth: mysql.createPool({ ...poolConfig, user: 'app_auth', password: process.env.APP_AUTH_PASS}),
