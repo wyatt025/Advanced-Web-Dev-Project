@@ -16,6 +16,9 @@ import EmployeeRoute from './components/EmployeeRoute.jsx'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import AboutPage from './pages/AboutPage.jsx'
 import HomePage from './pages/HomePage.jsx'
+import MoviesPage from './pages/MoviesPage.jsx'
+import ScreeningsPage from './pages/ScreeningsPage.jsx'
+import SearchPage from './pages/SearchPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import MoviePage from './pages/MoviePage.jsx'
 import TicketPage from './pages/TicketPage.jsx'
@@ -133,7 +136,9 @@ function App() {
             <Route path="/movies/:movieId" element={<MoviePage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/private-screenings" element={<PrivateScreeningPage />} />
-            <Route path="/movies" element={<HomePage />} />
+            <Route path="/movies" element={<MoviesPage />} />
+            <Route path="/screenings" element={<ScreeningsPage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/success" element={<Success />} />
             <Route path="/cancel" element={<Cancel />} />
             <Route path="/login" element={<LoginPage onSessionChange={updateSession} getReturnToMovieId={() => activeSelectionMovie.current} />} />
