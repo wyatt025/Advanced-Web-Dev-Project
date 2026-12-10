@@ -118,6 +118,56 @@
   stroke-linecap: round;
 }
 
+.site-nav__suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  margin: 0;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid #40372d;
+  border-radius: 6px;
+  background: #100f0e;
+  list-style: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+.site-nav__suggestions button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-h);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.site-nav__suggestions button:hover,
+.site-nav__suggestions button.is-active {
+  color: var(--gold);
+  background: #d4af3733;
+}
+
+.site-nav__suggestions small {
+  color: var(--text);
+  font-size: 11px;
+}
+
+.site-nav__suggestion-empty {
+  padding: 9px 10px;
+  color: var(--text);
+  font-size: 13px;
+}
+
 .site-nav__account {
   justify-content: flex-end;
   flex-wrap: wrap;

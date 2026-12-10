@@ -26,7 +26,7 @@ test('public navigation and admin sidebar use separate style namespaces', async 
 
   assert.ok(publicHtml.includes('class="site-nav"'))
   assert.ok(publicHtml.includes('href="/about"'))
-  assert.ok(publicHtml.includes('href="/private-screenings"'))
+  assert.ok(!publicHtml.includes('href="/private-screenings"'))
   assert.ok(publicHtml.includes('Search movies'))
   assert.ok(publicHtml.includes('Login / Register'))
   assert.ok(!publicHtml.includes('href="/user"'))

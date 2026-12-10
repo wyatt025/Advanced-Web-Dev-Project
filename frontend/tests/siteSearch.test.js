@@ -5,8 +5,8 @@ import { createElement } from 'react'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { MemoryRouter } from 'react-router-dom'
-import { searchSite } from '../src/utils/siteSearch.js'
-import { filterMovies, flattenScreenings } from '../src/utils/movieFilters.js'
+import { searchSite, buildSuggestions } from '../src/utils/siteSearch.js'
+import { MOVIE_TABS, filterMovies, flattenScreenings, formatRuntime } from '../src/utils/movieFilters.js'
 
 const movies = [
   { id: 1, title: 'Ice Age', genre: 'Animation', director: 'Chris Wedge', actors: 'Ray Romano', rating: 'K-7', comingSoon: false, isNewMovie: false,
@@ -41,6 +41,36 @@ test('screenings are flattened and sorted by date', () => {
   assert.equal(list[1].movieId, 1)
 })
 
+test('movie tabs start on Now Showing and end with All Movies', () => {
+  assert.deepEqual(MOVIE_TABS.map((tab) => tab.id), ['now-showing', 'new', 'coming-soon', 'all'])
+})
+
+test('runtime is formatted as hours and minutes', () => {
+  assert.equal(formatRuntime(95), '1hrs35mins')
+  assert.equal(formatRuntime(120), '2hrs0mins')
+  assert.equal(formatRuntime(null), '')
+})
+
+test('search suggestions list movies and pages, capped at six', () => {
+  assert.deepEqual(buildSuggestions('ice', movies).map((item) => item.path), ['/movies/1'])
+  assert.deepEqual(buildSuggestions('zzz', movies), [])
+  const many = Array.from({ length: 10 }, (_, index) => ({ id: index, title: `Film ${index}` }))
+  assert.equal(buildSuggestions('film', many).length, 6)
+})
+
+test('seat availability dialog shows reserved seats read-only with a close button', async (t) => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const server = await createServer({ root, server: { middlewareMode: true, ws: false }, appType: 'custom' })
+  t.after(() => server.close())
+  const { default: SeatAvailabilityDialog } = await server.ssrLoadModule('/src/components/SeatAvailabilityDialog.jsx')
+  const screening = { date: '2027-01-02T10:00:00.000Z', cinema: 'Oulu', auditorium: 'Theater 1', seatCapacity: 30, accessibleSeatCount: 2, takenSeats: [3] }
+  const html = renderToStaticMarkup(createElement(SeatAvailabilityDialog, { screening, title: 'Ice Age', onClose() {} }))
+  assert.match(html, /aria-label="Close seat availability"/)
+  assert.match(html, /Row 1, seat 3, reserved/)
+  assert.match(html, /Row 1, seat 4, available/)
+  assert.doesNotMatch(html, /<button[^>]*ticket-seat/)
+})
+
 test('nav bar links to movies and screenings and has a working search form', async (t) => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const server = await createServer({ root, server: { middlewareMode: true, ws: false }, appType: 'custom' })
@@ -51,4 +81,5 @@ test('nav bar links to movies and screenings and has a working search form', asy
   assert.match(html, /href="\/screenings"/)
   assert.match(html, /<form[^>]*role="search"/)
   assert.match(html, /name="q"/)
+  assert.doesNotMatch(html, /private-screenings/)
 })

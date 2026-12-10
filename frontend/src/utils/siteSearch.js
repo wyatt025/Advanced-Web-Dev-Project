@@ -29,3 +29,14 @@ export function searchSite(query, movies = []) {
     pages: SITE_PAGES.filter((page) => matchesAll(terms, [page.title, page.description, page.keywords])),
   }
 }
+
+export const MIN_SUGGESTION_LENGTH = 3
+const MAX_SUGGESTIONS = 6
+
+export function buildSuggestions(query, movies) {
+  const results = searchSite(query, movies)
+  return [
+    ...results.movies.map((movie) => ({ key: `movie-${movie.id}`, label: movie.title, kind: 'Movie', path: `/movies/${movie.id}` })),
+    ...results.pages.map((page) => ({ key: `page-${page.path}`, label: page.title, kind: 'Page', path: page.path })),
+  ].slice(0, MAX_SUGGESTIONS)
+}

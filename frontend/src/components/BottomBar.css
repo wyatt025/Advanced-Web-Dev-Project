@@ -19,8 +19,20 @@
 
 .bottom-bar__locations {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
+}
+
+.bottom-bar__links a {
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.bottom-bar__links a:hover,
+.bottom-bar__links a:focus-visible {
+  color: var(--gold);
+  text-decoration: underline;
 }
 
 .bottom-bar__item h3 {
