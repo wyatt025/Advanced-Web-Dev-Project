@@ -5,7 +5,6 @@ export default function WheelchairSpaces({ screening, selected = [], disabled = 
   if (!seats.length) return null
   const taken = new Set(screening.takenSeats)
   return <div className="ticket-wheelchair-row">
-    <p>Wheelchair spaces</p>
     <div className="ticket-wheelchair-slots" role="group" aria-label="Wheelchair spaces">
       {seats.map((seat) => {
         const isSelected = selected.includes(seat)

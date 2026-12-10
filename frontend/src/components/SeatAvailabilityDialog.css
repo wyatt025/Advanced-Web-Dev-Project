@@ -59,16 +59,18 @@
   outline: none;
 }
 
-/* Size seats from the viewport height so the whole map fits without scrolling. */
+/* One seat size, derived from the viewport height, so the whole map and legend fit without scrolling. */
+.seat-availability { --seat: clamp(12px, calc((100vh - 240px) / 11), 26px); overflow-y: auto; }
 .seat-availability .ticket-seat-map { gap: 4px; }
 .seat-availability .ticket-seat-row {
-  grid-template-columns: 18px repeat(10, clamp(16px, 3.6vh, 26px)) 18px;
+  grid-template-columns: 18px repeat(10, var(--seat)) 18px;
   gap: 4px;
 }
+.seat-availability .ticket-wheelchair-slots { grid-template-columns: repeat(10, var(--seat)); gap: 4px; }
 .seat-availability .ticket-seat {
   cursor: default;
-  font-size: clamp(7px, 1.3vh, 10px);
+  font-size: clamp(7px, calc(var(--seat) * 0.38), 10px);
 }
 .seat-availability .ticket-screen { margin-top: 12px; }
 .seat-availability .ticket-legend { margin-top: 10px; }
-.seat-availability .ticket-wheelchair-row { margin-top: 10px; }
+.seat-availability .ticket-wheelchair-row { margin-top: 8px; }

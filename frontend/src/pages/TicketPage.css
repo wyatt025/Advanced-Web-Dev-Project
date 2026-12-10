@@ -290,8 +290,7 @@
 .ticket-wheelchair-row {
   display: grid;
   justify-items: center;
-  gap: 10px;
-  margin: 14px auto 0;
+  margin: 16px auto 0;
 }
 
 .ticket-wheelchair-slots {
@@ -302,11 +301,11 @@
 
 .ticket-wheelchair-slot {
   display: grid;
-  min-height: 36px;
-  padding: 2px;
+  aspect-ratio: 1;
+  padding: 0;
   place-items: center;
   border: 1px solid #75643f;
-  border-radius: 6px;
+  border-radius: 7px 7px 4px 4px;
   color: #e8d99e;
   background: rgba(212, 175, 55, 0.12);
   font: inherit;
@@ -314,7 +313,7 @@
 }
 
 .ticket-wheelchair-slot svg {
-  width: 20px;
+  width: 62%;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -573,7 +572,9 @@
   .ticket-wheelchair-slots {
     grid-template-columns: repeat(10, minmax(18px, 1fr));
     gap: clamp(2px, 0.7vw, 5px);
+    box-sizing: border-box;
     width: 100%;
+    padding-inline: calc(16px + clamp(2px, 0.7vw, 5px));
   }
 
   .ticket-legend {
