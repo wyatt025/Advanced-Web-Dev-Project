@@ -124,7 +124,7 @@ async function generateReceiptBuffer(booking) {
   });
 }
 
-export async function sendTicketEmail(booking) {
+async function sendTicketEmail(booking) {
   const pdfBuffer = await generateReceiptBuffer(booking);
 
   await transporter.sendMail({
