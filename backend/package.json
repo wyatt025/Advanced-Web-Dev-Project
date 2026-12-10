@@ -15,6 +15,10 @@
     "jsonwebtoken": "^9.0.3",
     "luxon": "^3.7.2",
     "mysql2": "^3.24.6",
+    "nodemailer": "^10.6.6",
+    "pdfkit": "^0.21.0",
+    "qrcode": "^1.5.4",
+    "redis": "^6.4.0",
     "stripe": "^23.1.0"
   }
 }
