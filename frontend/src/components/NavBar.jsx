@@ -14,7 +14,6 @@ function NavBar({
   onLocationChange,
 }) {
   const { handleLogout, isLoggingOut, logoutStatus } = useLogout(onSessionChange)
-  const nextLocation = selectedLocation === 'Tampere' ? 'Oulu' : 'Tampere'
 
   return (
     <header className="site-nav">
@@ -32,16 +31,19 @@ function NavBar({
           <NavLink className={({ isActive }) => `site-nav__link${isActive ? ' is-active' : ''}`} to="/about">
             About Us
           </NavLink>
-          <button
-            className="site-nav__location"
-            type="button"
-            aria-label={`Cinema location: ${selectedLocation}. Switch to ${nextLocation}.`}
-            onClick={() => onLocationChange(nextLocation)}
-          >
-            <span>Location</span>
-            <strong>{selectedLocation}</strong>
-            <span className="site-nav__location-switch">Switch</span>
-          </button>
+          <div className="site-nav__location" role="group" aria-label="Select cinema location">
+            {['Tampere', 'Oulu'].map((location) => (
+              <button
+                className={`site-nav__location-button${selectedLocation === location ? ' is-active' : ''}`}
+                type="button"
+                key={location}
+                aria-pressed={selectedLocation === location}
+                onClick={() => onLocationChange(location)}
+              >
+                {location}
+              </button>
+            ))}
+          </div>
         </nav>
       </div>
 

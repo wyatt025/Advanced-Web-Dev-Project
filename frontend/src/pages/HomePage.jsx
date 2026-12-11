@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { getMovies } from '../api/moviesApi.js'
 import MovieBox from '../components/MovieBox.jsx'
 import { isScreeningAtLocation } from '../utils/cinemaLocations.js'
@@ -33,17 +32,7 @@ function HomePage({ selectedLocation }) {
 
   return (
     <main className="home-page">
-      <header className="home-page__hero">
-        <p className="home-page__eyebrow">Now showing in {selectedLocation}</p>
-        <h1>New Releases</h1>
-        <p>Find your next movie night and explore what is showing at your local cinema.</p>
-        <Link className="home-page__browse-link" to="/movies?tab=new">Browse all new movies</Link>
-      </header>
-      <section className="home-page__releases" aria-labelledby="home-new-releases">
-        <div className="home-page__section-heading">
-          <h2 id="home-new-releases">Now showing in {selectedLocation}</h2>
-          <p>Scroll to explore the latest releases.</p>
-        </div>
+      <section className="home-page__releases" aria-label={`New releases in ${selectedLocation}`}>
         {isLoading && <p role="status">Loading movies...</p>}
         {loadError && <p role="alert">{loadError}</p>}
         {!isLoading && !loadError && newReleases.length === 0 && (

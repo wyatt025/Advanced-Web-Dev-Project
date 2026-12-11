@@ -2,74 +2,12 @@
   flex: 1;
   width: 100%;
   box-sizing: border-box;
-  padding: 40px clamp(16px, 5vw, 72px) 56px;
+  padding: 28px clamp(16px, 5vw, 72px) 56px;
 }
 
-.home-page__hero {
-  padding: 28px 0 44px;
-  text-align: left;
-}
-
-.home-page__eyebrow {
-  margin: 0 0 12px;
-  color: var(--gold);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.home-page__hero h1 {
-  margin: 0;
-  color: var(--text-h);
-  font-size: clamp(36px, 6vw, 64px);
-}
-
-.home-page__hero > p:not(.home-page__eyebrow) {
-  max-width: 620px;
-  margin: 16px 0 24px;
-  color: var(--text);
-  font-size: 18px;
-  line-height: 1.6;
-}
-
-.home-page__browse-link {
-  display: inline-flex;
-  min-height: 46px;
-  align-items: center;
-  padding: 0 18px;
-  border: 1px solid var(--gold);
-  border-radius: 6px;
-  color: #111;
-  background: var(--gold);
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.home-page__browse-link:hover {
-  background: #e7c84c;
-}
-
-.home-page__browse-link:focus-visible,
 .home-page__rail:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 3px;
-}
-
-.home-page__section-heading {
-  margin-bottom: 20px;
-}
-
-.home-page__section-heading h2 {
-  margin: 0 0 6px;
-  color: var(--text-h);
-  font-size: 26px;
-  text-align: left;
-}
-
-.home-page__section-heading p {
-  margin: 0;
-  color: var(--text);
 }
 
 .home-page__rail {
@@ -99,11 +37,7 @@
 
 @media (max-width: 600px) {
   .home-page {
-    padding: 24px 16px 36px;
-  }
-
-  .home-page__hero {
-    padding-top: 20px;
+    padding: 20px 16px 36px;
   }
 
   .home-page__card {
