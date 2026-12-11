@@ -1,6 +1,6 @@
 export const CINEMA_LOCATIONS = ['Tampere', 'Oulu', 'All']
-export const DEFAULT_CINEMA_LOCATION = 'Tampere'
-export const CINEMA_LOCATION_STORAGE_KEY = 'rioCinemaLocation'
+export const DEFAULT_CINEMA_LOCATION = 'All'
+export const CINEMA_LOCATION_STORAGE_KEY = 'rioCinemaLocationV2'
 
 export function isScreeningAtLocation(screening, location) {
   if (location === 'All') return true

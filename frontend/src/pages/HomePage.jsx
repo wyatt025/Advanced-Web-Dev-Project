@@ -55,7 +55,6 @@ function HomePage({ selectedLocation, onLocationChange }) {
             </button>
           ))}
         </div>
-        <h1>New Releases</h1>
       </header>
       <div className="home-page__tabs" role="tablist" aria-label="Movie category">
         {MOVIE_TABS.map(({ id, label }) => (
