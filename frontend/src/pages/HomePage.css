@@ -88,6 +88,45 @@
   outline-offset: 3px;
 }
 
+.home-page__carousel-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.home-page__carousel-controls button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  color: var(--gold);
+  background: #100f0e;
+  cursor: pointer;
+}
+
+.home-page__carousel-controls button:hover {
+  color: #111;
+  background: var(--gold);
+}
+
+.home-page__carousel-controls button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.home-page__carousel-controls svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
 .home-page__rail {
   display: flex;
   gap: 20px;
@@ -96,8 +135,26 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
-  scrollbar-color: var(--gold) #171412;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   list-style: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.home-page__rail::-webkit-scrollbar {
+  display: none;
+}
+
+.home-page__rail.is-dragging {
+  cursor: grabbing;
+  scroll-behavior: auto;
+  scroll-snap-type: none;
+}
+
+.home-page__rail img {
+  -webkit-user-drag: none;
 }
 
 .home-page__card {
