@@ -4,7 +4,7 @@ import MovieBox from '../components/MovieBox.jsx'
 import { isScreeningAtLocation } from '../utils/cinemaLocations.js'
 import './HomePage.css'
 
-function HomePage({ selectedLocation }) {
+function HomePage({ selectedLocation, onLocationChange }) {
   const [movies, setMovies] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -32,6 +32,22 @@ function HomePage({ selectedLocation }) {
 
   return (
     <main className="home-page">
+      <header className="home-page__header">
+        <div className="home-page__location-selector" role="group" aria-label="Select cinema location">
+          {['Tampere', 'Oulu'].map((location) => (
+            <button
+              className={`home-page__location-button${selectedLocation === location ? ' is-active' : ''}`}
+              type="button"
+              key={location}
+              aria-pressed={selectedLocation === location}
+              onClick={() => onLocationChange(location)}
+            >
+              {location}
+            </button>
+          ))}
+        </div>
+        <h1>New Releases</h1>
+      </header>
       <section className="home-page__releases" aria-label={`New releases in ${selectedLocation}`}>
         {isLoading && <p role="status">Loading movies...</p>}
         {loadError && <p role="alert">{loadError}</p>}

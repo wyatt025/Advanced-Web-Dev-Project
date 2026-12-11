@@ -134,8 +134,6 @@ function App() {
           sessionLoading={sessionLoading}
           sessionError={sessionError}
           onSessionChange={updateSession}
-          selectedLocation={selectedLocation}
-          onLocationChange={setSelectedLocation}
         />
       ))}
       <div className="app-content">
@@ -144,7 +142,9 @@ function App() {
         )}
         <main className="app-main">
           <Routes>
-            <Route path="/" element={<HomePage selectedLocation={selectedLocation} />} />
+            <Route path="/" element={
+              <HomePage selectedLocation={selectedLocation} onLocationChange={setSelectedLocation} />
+            } />
             <Route path="/movies/:movieId/tickets" element={
               <TicketPage key={pathname} session={session} sessionLoading={sessionLoading} sessionError={sessionError} onSessionChange={updateSession} />
             } />
@@ -179,7 +179,9 @@ function App() {
                 sessionError={sessionError}
               />
             } />
-            <Route path="*" element={<HomePage selectedLocation={selectedLocation} />} />
+            <Route path="*" element={
+              <HomePage selectedLocation={selectedLocation} onLocationChange={setSelectedLocation} />
+            } />
           </Routes>
         </main>
         {!isEmployee && <BottomBar />}

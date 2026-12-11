@@ -22,45 +22,6 @@
   flex-wrap: wrap;
 }
 
-.site-nav__location {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--gold);
-  border-radius: 8px;
-  background: #100f0e;
-}
-
-.site-nav__location-button {
-  min-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 5px;
-  color: var(--text);
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.site-nav__location-button:hover {
-  color: var(--text-h);
-  background: #d4af3726;
-}
-
-.site-nav__location-button.is-active {
-  color: #111;
-  background: var(--gold);
-}
-
-.site-nav__location-button:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
-
 .site-nav__left {
   min-width: 0;
   gap: 20px;

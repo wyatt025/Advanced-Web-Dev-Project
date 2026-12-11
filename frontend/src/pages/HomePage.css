@@ -5,6 +5,56 @@
   padding: 28px clamp(16px, 5vw, 72px) 56px;
 }
 
+.home-page__header {
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.home-page__location-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: #100f0e;
+}
+
+.home-page__location-button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-page__location-button:hover {
+  color: var(--text-h);
+  background: #d4af3726;
+}
+
+.home-page__location-button.is-active {
+  color: #111;
+  background: var(--gold);
+}
+
+.home-page__location-button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.home-page__header h1 {
+  margin: 20px 0 0;
+  color: var(--gold);
+  font-size: 30px;
+  text-align: left;
+}
+
 .home-page__rail:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 3px;
