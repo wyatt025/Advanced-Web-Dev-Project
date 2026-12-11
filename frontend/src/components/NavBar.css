@@ -18,6 +18,40 @@
   gap: 8px;
 }
 
+.site-nav__links {
+  flex-wrap: wrap;
+}
+
+.site-nav__location {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  color: var(--text);
+  background: #100f0e;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.site-nav__location strong {
+  color: var(--gold);
+}
+
+.site-nav__location-switch {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-nav__location:hover {
+  background: #d4af3726;
+}
+
 .site-nav__left {
   min-width: 0;
   gap: 20px;

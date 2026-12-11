@@ -5,8 +5,16 @@ import useLogout from './useLogout.js'
 import AccountLink from './AccountLink.jsx'
 import './NavBar.css'
 
-function NavBar({ session, sessionLoading, sessionError, onSessionChange }) {
+function NavBar({
+  session,
+  sessionLoading,
+  sessionError,
+  onSessionChange,
+  selectedLocation,
+  onLocationChange,
+}) {
   const { handleLogout, isLoggingOut, logoutStatus } = useLogout(onSessionChange)
+  const nextLocation = selectedLocation === 'Tampere' ? 'Oulu' : 'Tampere'
 
   return (
     <header className="site-nav">
@@ -24,6 +32,16 @@ function NavBar({ session, sessionLoading, sessionError, onSessionChange }) {
           <NavLink className={({ isActive }) => `site-nav__link${isActive ? ' is-active' : ''}`} to="/about">
             About Us
           </NavLink>
+          <button
+            className="site-nav__location"
+            type="button"
+            aria-label={`Cinema location: ${selectedLocation}. Switch to ${nextLocation}.`}
+            onClick={() => onLocationChange(nextLocation)}
+          >
+            <span>Location</span>
+            <strong>{selectedLocation}</strong>
+            <span className="site-nav__location-switch">Switch</span>
+          </button>
         </nav>
       </div>
 

@@ -4,6 +4,11 @@ import { releaseSelection } from './api/seatSelectionApi.js'
 import { selectionHoldsEnabled } from './utils/selectionHoldsEnabled.js'
 import { clearTicketSelection } from './utils/ticketSelectionMemory.js'
 import { selectionNavigation } from './utils/selectionNavigation.js'
+import {
+  CINEMA_LOCATIONS,
+  CINEMA_LOCATION_STORAGE_KEY,
+  DEFAULT_CINEMA_LOCATION,
+} from './utils/cinemaLocations.js'
 import './App.css'
 import Sidebar from './components/Sidebar.jsx'
 import NavBar from './components/NavBar.jsx'
@@ -31,6 +36,10 @@ function App() {
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState(null);
+  const [selectedLocation, setSelectedLocation] = useState(() => {
+    const storedLocation = window.localStorage.getItem(CINEMA_LOCATION_STORAGE_KEY)
+    return CINEMA_LOCATIONS.includes(storedLocation) ? storedLocation : DEFAULT_CINEMA_LOCATION
+  })
   const sessionVersion = useRef(0);
   const activeSelectionMovie = useRef(null)
   const holdsEnabled = selectionHoldsEnabled(import.meta.env.VITE_SEAT_SELECTION_HOLDS_ENABLED)
@@ -43,6 +52,10 @@ function App() {
     }
     activeSelectionMovie.current = activeMovie
   }, [pathname, holdsEnabled])
+
+  useEffect(() => {
+    window.localStorage.setItem(CINEMA_LOCATION_STORAGE_KEY, selectedLocation)
+  }, [selectedLocation])
 
   useEffect(() => {
     function releaseOnPageHide() {
@@ -121,6 +134,8 @@ function App() {
           sessionLoading={sessionLoading}
           sessionError={sessionError}
           onSessionChange={updateSession}
+          selectedLocation={selectedLocation}
+          onLocationChange={setSelectedLocation}
         />
       ))}
       <div className="app-content">
@@ -129,7 +144,7 @@ function App() {
         )}
         <main className="app-main">
           <Routes>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<HomePage selectedLocation={selectedLocation} />} />
             <Route path="/movies/:movieId/tickets" element={
               <TicketPage key={pathname} session={session} sessionLoading={sessionLoading} sessionError={sessionError} onSessionChange={updateSession} />
             } />
@@ -164,7 +179,7 @@ function App() {
                 sessionError={sessionError}
               />
             } />
-            <Route path="*" element={<HomePage />} />
+            <Route path="*" element={<HomePage selectedLocation={selectedLocation} />} />
           </Routes>
         </main>
         {!isEmployee && <BottomBar />}
