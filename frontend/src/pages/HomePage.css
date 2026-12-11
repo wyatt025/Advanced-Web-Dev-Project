@@ -88,43 +88,8 @@
   outline-offset: 3px;
 }
 
-.home-page__carousel-controls {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.home-page__carousel-controls button {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border: 1px solid var(--gold);
-  border-radius: 6px;
-  color: var(--gold);
-  background: #100f0e;
-  cursor: pointer;
-}
-
-.home-page__carousel-controls button:hover {
-  color: #111;
-  background: var(--gold);
-}
-
-.home-page__carousel-controls button:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
-}
-
-.home-page__carousel-controls svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
+.home-page__carousel {
+  position: relative;
 }
 
 .home-page__rail {
@@ -135,26 +100,58 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold) transparent;
   list-style: none;
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 .home-page__rail::-webkit-scrollbar {
-  display: none;
+  height: 6px;
 }
 
-.home-page__rail.is-dragging {
-  cursor: grabbing;
-  scroll-behavior: auto;
-  scroll-snap-type: none;
+.home-page__rail::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.home-page__rail img {
-  -webkit-user-drag: none;
+.home-page__rail::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--gold);
+}
+
+.home-page__scroll-right {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  z-index: 1;
+  display: grid;
+  width: 52px;
+  height: 64px;
+  place-items: center;
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  color: var(--gold);
+  background: rgba(16, 15, 14, 0.92);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.home-page__scroll-right:hover {
+  color: #111;
+  background: var(--gold);
+}
+
+.home-page__scroll-right:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.home-page__scroll-right svg {
+  width: 26px;
+  height: 26px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .home-page__card {

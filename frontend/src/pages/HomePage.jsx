@@ -13,9 +13,7 @@ function HomePage({ selectedLocation, onLocationChange }) {
   const [movies, setMovies] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const railRef = useRef(null)
-  const dragState = useRef(null)
-  const suppressClick = useRef(false)
+  const movieRail = useRef(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -34,41 +32,6 @@ function HomePage({ selectedLocation, onLocationChange }) {
     return () => controller.abort()
   }, [])
 
-  useEffect(() => {
-    function handleMouseMove(event) {
-      const drag = dragState.current
-      const rail = railRef.current
-      if (!drag || !rail) return
-
-      const distance = event.clientX - drag.startX
-      if (!drag.moved && Math.abs(distance) < 5) return
-
-      drag.moved = true
-      rail.classList.add('is-dragging')
-      rail.scrollLeft = drag.startScrollLeft - distance
-      event.preventDefault()
-    }
-
-    function handleMouseUp() {
-      const drag = dragState.current
-      if (!drag) return
-
-      if (drag.moved) {
-        suppressClick.current = true
-        window.setTimeout(() => { suppressClick.current = false }, 0)
-      }
-      dragState.current = null
-      railRef.current?.classList.remove('is-dragging')
-    }
-
-    window.addEventListener('mousemove', handleMouseMove)
-    window.addEventListener('mouseup', handleMouseUp)
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mouseup', handleMouseUp)
-    }
-  }, [])
-
   const categoryMovies = filterMovies(movies, selectedTab)
   const visibleMovies = categoryMovies.filter((movie) => {
     if (selectedLocation === 'All') return true
@@ -77,28 +40,9 @@ function HomePage({ selectedLocation, onLocationChange }) {
     return screenings.some((screening) => isScreeningAtLocation(screening, selectedLocation))
   })
 
-  function startMouseDrag(event) {
-    if (event.button !== 0 || !railRef.current) return
-    dragState.current = {
-      startX: event.clientX,
-      startScrollLeft: railRef.current.scrollLeft,
-      moved: false,
-    }
-  }
-
-  function stopMovieClick(event) {
-    if (!suppressClick.current) return
-    event.preventDefault()
-    event.stopPropagation()
-    suppressClick.current = false
-  }
-
-  function scrollMovies(direction) {
-    const rail = railRef.current
-    if (!rail) return
-    const card = rail.querySelector('.home-page__card')
-    const distance = card ? card.getBoundingClientRect().width + 20 : rail.clientWidth * 0.8
-    rail.scrollBy({ left: direction * distance, behavior: 'smooth' })
+  function scrollMoviesRight() {
+    const rail = movieRail.current
+    if (rail) rail.scrollBy({ left: rail.clientWidth * 0.8, behavior: 'smooth' })
   }
 
   return (
@@ -147,26 +91,12 @@ function HomePage({ selectedLocation, onLocationChange }) {
         )}
         {!isLoading && !loadError && visibleMovies.length > 0 && (
           <div className="home-page__carousel">
-            <div className="home-page__carousel-controls">
-              <button type="button" aria-label="Scroll movies left" onClick={() => scrollMovies(-1)}>
-                <svg aria-hidden="true" viewBox="0 0 24 24">
-                  <path d="M15 5 8 12l7 7" />
-                </svg>
-              </button>
-              <button type="button" aria-label="Scroll movies right" onClick={() => scrollMovies(1)}>
-                <svg aria-hidden="true" viewBox="0 0 24 24">
-                  <path d="m9 5 7 7-7 7" />
-                </svg>
-              </button>
-            </div>
             <ul
               className="home-page__rail"
-              id="home-movie-carousel"
+              id="home-movie-rail"
               aria-label={`${MOVIE_TABS.find(({ id }) => id === selectedTab)?.label} in ${selectedLocation}`}
+              ref={movieRail}
               tabIndex={0}
-              ref={railRef}
-              onMouseDown={startMouseDrag}
-              onClickCapture={stopMovieClick}
             >
               {visibleMovies.map((movie) => (
                 <li className="home-page__card" key={movie.id}>
@@ -174,6 +104,17 @@ function HomePage({ selectedLocation, onLocationChange }) {
                 </li>
               ))}
             </ul>
+            <button
+              className="home-page__scroll-right"
+              type="button"
+              aria-label="Scroll movies to the right"
+              aria-controls="home-movie-rail"
+              onClick={scrollMoviesRight}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                <path d="M4 12h15M13 5l7 7-7 7" />
+              </svg>
+            </button>
           </div>
         )}
       </section>
