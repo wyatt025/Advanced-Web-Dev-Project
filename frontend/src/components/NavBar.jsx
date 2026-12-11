@@ -20,7 +20,7 @@ function NavBar({
           <img src={rioLogo} alt="Rio - Oulu Tampere" />
         </Link>
         <nav className="site-nav__links" aria-label="Main navigation">
-          <NavLink className={({ isActive }) => `site-nav__link${isActive ? ' is-active' : ''}`} to="/movies">
+          <NavLink end className={({ isActive }) => `site-nav__link${isActive ? ' is-active' : ''}`} to="/">
             Movies
           </NavLink>
           <NavLink className={({ isActive }) => `site-nav__link${isActive ? ' is-active' : ''}`} to="/screenings">

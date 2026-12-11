@@ -180,7 +180,7 @@ function TicketPage({ session, sessionLoading, sessionError, onSessionChange }) 
     return (
       <main className="ticket-page">
         <h1>Movie not found</h1>
-        <Link className="ticket-page__back" to="/movies">
+        <Link className="ticket-page__back" to="/">
           Back to movies
         </Link>
       </main>

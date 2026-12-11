@@ -41,7 +41,7 @@ function MoviePage() {
     return (
       <main className="movie-page">
         <h1>Movie not found</h1>
-        <Link className="movie-page__back" to="/movies">
+        <Link className="movie-page__back" to="/">
           Back to movies
         </Link>
       </main>
@@ -50,7 +50,7 @@ function MoviePage() {
 
   return (
     <main className="movie-page">
-      <Link className="movie-page__back" to="/movies">
+      <Link className="movie-page__back" to="/">
         Back to frontpage
       </Link>
       <section

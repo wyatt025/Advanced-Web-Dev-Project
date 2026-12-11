@@ -1,6 +1,6 @@
 export const SITE_PAGES = [
   { title: 'Home', path: '/', description: 'Rio Cinema front page', keywords: 'home start main' },
-  { title: 'Movies', path: '/movies', description: 'Browse all movies, now showing, new and coming soon', keywords: 'films catalog browse new coming soon now showing' },
+  { title: 'Movies', path: '/', description: 'Browse all movies, now showing, new and coming soon', keywords: 'films catalog browse new coming soon now showing' },
   { title: 'Screenings', path: '/screenings', description: 'Upcoming screenings by time and cinema', keywords: 'showtimes schedule times tickets cinema auditorium theater' },
   { title: 'Private Screenings', path: '/private-screenings', description: 'Request a private screening', keywords: 'private company event booking request' },
   { title: 'About Us', path: '/about', description: 'About Rio Cinema', keywords: 'about contact information cinema' },

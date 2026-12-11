@@ -18,10 +18,9 @@ import BottomBar from './components/BottomBar.jsx'
 import AdminRoute from './admin/AdminRoute.jsx'
 import UserRoute from './components/UserRoute.jsx'
 import EmployeeRoute from './components/EmployeeRoute.jsx'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AboutPage from './pages/AboutPage.jsx'
 import HomePage from './pages/HomePage.jsx'
-import MoviesPage from './pages/MoviesPage.jsx'
 import ScreeningsPage from './pages/ScreeningsPage.jsx'
 import SearchPage from './pages/SearchPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
@@ -149,9 +148,9 @@ function App() {
               <TicketPage key={pathname} session={session} sessionLoading={sessionLoading} sessionError={sessionError} onSessionChange={updateSession} />
             } />
             <Route path="/movies/:movieId" element={<MoviePage />} />
+            <Route path="/movies" element={<Navigate to="/" replace />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/private-screenings" element={<PrivateScreeningPage />} />
-            <Route path="/movies" element={<MoviesPage />} />
             <Route path="/screenings" element={<ScreeningsPage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/success" element={<Success />} />

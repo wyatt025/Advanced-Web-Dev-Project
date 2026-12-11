@@ -48,6 +48,41 @@
   outline-offset: 2px;
 }
 
+.home-page__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-page__tab {
+  min-height: 44px;
+  padding: 0 28px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.home-page__tab:hover {
+  color: var(--text-h);
+}
+
+.home-page__tab.is-active {
+  border-bottom-color: var(--gold);
+  color: var(--text-h);
+}
+
+.home-page__tab:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
 .home-page__header h1 {
   margin: 20px 0 0;
   color: var(--gold);
@@ -88,6 +123,11 @@
 @media (max-width: 600px) {
   .home-page {
     padding: 20px 16px 36px;
+  }
+
+  .home-page__tab {
+    flex: 1 1 45%;
+    padding: 0 12px;
   }
 
   .home-page__card {

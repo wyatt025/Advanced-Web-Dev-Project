@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { getMovies } from '../api/moviesApi.js'
 import MovieBox from '../components/MovieBox.jsx'
 import { isScreeningAtLocation } from '../utils/cinemaLocations.js'
+import { MOVIE_TABS, filterMovies } from '../utils/movieFilters.js'
 import './HomePage.css'
 
 function HomePage({ selectedLocation, onLocationChange }) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab')
+  const selectedTab = MOVIE_TABS.some(({ id }) => id === requestedTab) ? requestedTab : MOVIE_TABS[0].id
   const [movies, setMovies] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -26,15 +31,19 @@ function HomePage({ selectedLocation, onLocationChange }) {
     return () => controller.abort()
   }, [])
 
-  const newReleases = movies.filter((movie) => (
-    movie.isNewMovie && movie.screenings?.some((screening) => isScreeningAtLocation(screening, selectedLocation))
-  ))
+  const categoryMovies = filterMovies(movies, selectedTab)
+  const visibleMovies = categoryMovies.filter((movie) => {
+    if (selectedLocation === 'All') return true
+    const screenings = movie.screenings || []
+    if (screenings.length === 0) return selectedTab !== 'new'
+    return screenings.some((screening) => isScreeningAtLocation(screening, selectedLocation))
+  })
 
   return (
     <main className="home-page">
       <header className="home-page__header">
         <div className="home-page__location-selector" role="group" aria-label="Select cinema location">
-          {['Tampere', 'Oulu'].map((location) => (
+          {['Tampere', 'Oulu', 'All'].map((location) => (
             <button
               className={`home-page__location-button${selectedLocation === location ? ' is-active' : ''}`}
               type="button"
@@ -48,15 +57,36 @@ function HomePage({ selectedLocation, onLocationChange }) {
         </div>
         <h1>New Releases</h1>
       </header>
-      <section className="home-page__releases" aria-label={`New releases in ${selectedLocation}`}>
+      <div className="home-page__tabs" role="tablist" aria-label="Movie category">
+        {MOVIE_TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`home-movie-tab-${id}`}
+            aria-selected={selectedTab === id}
+            aria-controls="home-movie-tab-panel"
+            className={`home-page__tab${selectedTab === id ? ' is-active' : ''}`}
+            onClick={() => setSearchParams(id === MOVIE_TABS[0].id ? {} : { tab: id })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <section
+        id="home-movie-tab-panel"
+        role="tabpanel"
+        aria-labelledby={`home-movie-tab-${selectedTab}`}
+        className="home-page__releases"
+      >
         {isLoading && <p role="status">Loading movies...</p>}
         {loadError && <p role="alert">{loadError}</p>}
-        {!isLoading && !loadError && newReleases.length === 0 && (
-          <p role="status">There are no new releases with upcoming screenings in {selectedLocation} right now.</p>
+        {!isLoading && !loadError && visibleMovies.length === 0 && (
+          <p role="status">No movies in this category for {selectedLocation}.</p>
         )}
-        {!isLoading && !loadError && newReleases.length > 0 && (
-          <ul className="home-page__rail" aria-label={`New releases in ${selectedLocation}`} tabIndex={0}>
-            {newReleases.map((movie) => (
+        {!isLoading && !loadError && visibleMovies.length > 0 && (
+          <ul className="home-page__rail" aria-label={`${MOVIE_TABS.find(({ id }) => id === selectedTab)?.label} in ${selectedLocation}`} tabIndex={0}>
+            {visibleMovies.map((movie) => (
               <li className="home-page__card" key={movie.id}>
                 <MovieBox {...movie} />
               </li>
