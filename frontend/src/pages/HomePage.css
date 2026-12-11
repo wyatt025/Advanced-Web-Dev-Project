@@ -88,10 +88,6 @@
   outline-offset: 3px;
 }
 
-.home-page__carousel {
-  position: relative;
-}
-
 .home-page__rail {
   display: flex;
   gap: 20px;
@@ -116,42 +112,6 @@
 .home-page__rail::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: var(--gold);
-}
-
-.home-page__scroll-right {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  z-index: 1;
-  display: grid;
-  width: 52px;
-  height: 64px;
-  place-items: center;
-  border: 1px solid var(--gold);
-  border-radius: 12px;
-  color: var(--gold);
-  background: rgba(16, 15, 14, 0.92);
-  cursor: pointer;
-  transform: translateY(-50%);
-}
-
-.home-page__scroll-right:hover {
-  color: #111;
-  background: var(--gold);
-}
-
-.home-page__scroll-right:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 3px;
-}
-
-.home-page__scroll-right svg {
-  width: 26px;
-  height: 26px;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .home-page__card {

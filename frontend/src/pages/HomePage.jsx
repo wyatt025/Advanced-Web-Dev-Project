@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getMovies } from '../api/moviesApi.js'
 import MovieBox from '../components/MovieBox.jsx'
@@ -13,7 +13,6 @@ function HomePage({ selectedLocation, onLocationChange }) {
   const [movies, setMovies] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const movieRail = useRef(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -39,11 +38,6 @@ function HomePage({ selectedLocation, onLocationChange }) {
     if (screenings.length === 0) return selectedTab !== 'new'
     return screenings.some((screening) => isScreeningAtLocation(screening, selectedLocation))
   })
-
-  function scrollMoviesRight() {
-    const rail = movieRail.current
-    if (rail) rail.scrollBy({ left: rail.clientWidth * 0.8, behavior: 'smooth' })
-  }
 
   return (
     <main className="home-page">
@@ -90,32 +84,17 @@ function HomePage({ selectedLocation, onLocationChange }) {
           <p role="status">No movies in this category for {selectedLocation}.</p>
         )}
         {!isLoading && !loadError && visibleMovies.length > 0 && (
-          <div className="home-page__carousel">
-            <ul
-              className="home-page__rail"
-              id="home-movie-rail"
-              aria-label={`${MOVIE_TABS.find(({ id }) => id === selectedTab)?.label} in ${selectedLocation}`}
-              ref={movieRail}
-              tabIndex={0}
-            >
-              {visibleMovies.map((movie) => (
-                <li className="home-page__card" key={movie.id}>
-                  <MovieBox {...movie} />
-                </li>
-              ))}
-            </ul>
-            <button
-              className="home-page__scroll-right"
-              type="button"
-              aria-label="Scroll movies to the right"
-              aria-controls="home-movie-rail"
-              onClick={scrollMoviesRight}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                <path d="M4 12h15M13 5l7 7-7 7" />
-              </svg>
-            </button>
-          </div>
+          <ul
+            className="home-page__rail"
+            aria-label={`${MOVIE_TABS.find(({ id }) => id === selectedTab)?.label} in ${selectedLocation}`}
+            tabIndex={0}
+          >
+            {visibleMovies.map((movie) => (
+              <li className="home-page__card" key={movie.id}>
+                <MovieBox {...movie} />
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </main>
